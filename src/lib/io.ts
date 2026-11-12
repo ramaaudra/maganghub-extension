@@ -27,6 +27,7 @@ import type {
 	FavoriteV5,
 } from "./migrations";
 import { migrateFavorite } from "./migrations";
+import { resolveDetailUrl } from "./refresh";
 import { getFavorite, listFavorites, setFavorite } from "./storage";
 import type { Favorite } from "./types";
 import { SCHEMA_VERSION } from "./types";
@@ -103,6 +104,12 @@ export async function importFavorites(file: ExportFile): Promise<ImportResult> {
 	for (const raw of file.favorites) {
 		try {
 			const migrated = migrateFavorite(raw);
+			if (!resolveDetailUrl(migrated.detailUrl)) {
+				warnings.push(
+					"Lewati satu favorit dengan tautan yang bukan berasal dari MagangHub.",
+				);
+				continue;
+			}
 			const local = await getFavorite(migrated.uuid);
 
 			if (!local) {

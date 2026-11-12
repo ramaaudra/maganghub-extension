@@ -34,6 +34,14 @@ describe("Chrome Web Store showcase", () => {
 		expect(html).toContain('href="https://ramaaudra.vercel.app"');
 	});
 
+	it("keeps decorative mockup controls out of keyboard and assistive navigation", async () => {
+		const html = await readShowcase();
+		const mockupRoots = html.match(/<div class="(?:browser-window|popup-shell)[^"]*"[^>]*>/g) ?? [];
+
+		expect(mockupRoots).toHaveLength(6);
+		expect(mockupRoots.every((root) => /\binert(?:\s|>)/.test(root))).toBe(true);
+	});
+
 	it("uses the recorded MagangHub fixture content and production wording", async () => {
 		const html = await readShowcase();
 

@@ -119,6 +119,27 @@ describe("importFavorites", () => {
 		expect(migrated?.savedSnapshot).toEqual(v1.savedSnapshot);
 	});
 
+	it("skips imported favorites whose detail URL is outside MagangHub", async () => {
+		const untrusted = baseFavorite(
+			"d3e4f5a6-b7c8-4d9e-0f1a-2b3c4d5e6f70",
+			"Untrusted URL",
+		);
+		untrusted.detailUrl = "https://attacker.example/phishing";
+
+		const result = await importFavorites({
+			schemaVersion: SCHEMA_VERSION,
+			exportedAt: "2026-01-01T00:00:00Z",
+			count: 1,
+			favorites: [untrusted],
+		});
+
+		expect(result.imported).toBe(0);
+		expect(result.warnings).toEqual([
+			"Lewati satu favorit dengan tautan yang bukan berasal dari MagangHub.",
+		]);
+		expect(await getFavorite(untrusted.uuid)).toBeUndefined();
+	});
+
 	it("rejects a file from a newer schema than current with a clear warning, importing nothing", async () => {
 		const future = baseFavorite(
 			"d4e5f6a7-b8c9-4d0e-1f2a-3b4c5d6e7f80",

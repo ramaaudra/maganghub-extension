@@ -7,7 +7,7 @@ import {
 	StarIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/svelte";
-import { onDestroy } from "svelte";
+import { onDestroy, tick } from "svelte";
 import { markPopupOpened, syncToolbarBadge } from "@/lib/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/lib/components/ui/alert";
 import { Button } from "@/lib/components/ui/button";
@@ -45,6 +45,8 @@ let importMsg = $state<{ kind: "ok" | "warn"; text: string } | null>(null);
 let importTimer: ReturnType<typeof setTimeout> | undefined;
 /** Hidden file input ref so the "Impor" button can open the file dialog. */
 let fileInput: HTMLInputElement | null = null;
+/** After permanent deletion, focus the next row (or search if the list is empty). */
+let pendingDeleteFocusIndex: number | null = null;
 
 /** Injection health, reported by the content script (issue #8). */
 let health = $state<HealthStatus>("ok");
@@ -53,11 +55,26 @@ async function refresh(markOpened = false): Promise<void> {
 	favorites = await listFavorites();
 	health = await readHealth();
 	loading = false;
+	if (pendingDeleteFocusIndex !== null) {
+		const targetIndex = pendingDeleteFocusIndex;
+		pendingDeleteFocusIndex = null;
+		await tick();
+		const toggles = document.querySelectorAll<HTMLButtonElement>(
+			"[data-favorite-toggle]",
+		);
+		const next = toggles[Math.min(targetIndex, toggles.length - 1)];
+		(next ?? document.querySelector<HTMLInputElement>("[data-favorite-search]"))?.focus();
+	}
 	// B1: mark the browser-level open once. Storage changes while the popup is
 	// visible still clear the badge, but must not write the same bookkeeping key
 	// that the listener observes.
 	if (markOpened) await markPopupOpened();
 	await syncToolbarBadge([], undefined);
+}
+
+function prepareDeleteFocus(uuid: string): void {
+	const index = visible.findIndex((favorite) => favorite.uuid === uuid);
+	pendingDeleteFocusIndex = Math.max(index, 0);
 }
 
 // Live-update when a favorite is starred/refreshed from anywhere — the
@@ -533,6 +550,7 @@ function tabClass(selected: boolean): string {
     class={controlClass + ' mt-2 min-w-0 w-full'}
     placeholder="Cari favorit..."
     aria-label="Cari favorit"
+    data-favorite-search
     bind:value={query}
   />
 
@@ -542,7 +560,7 @@ function tabClass(selected: boolean): string {
        untouched, so this stays subtle rather than alarming. -->
   {#if health === 'degraded'}
     <div class="mh-rise-in mt-2">
-      <Alert>
+      <Alert role="status">
         <AlertTitle>Extension mungkin butuh update</AlertTitle>
         <AlertDescription>Tampilan MagangHub berubah — data favorit kamu tetap aman.</AlertDescription>
       </Alert>
@@ -551,7 +569,7 @@ function tabClass(selected: boolean): string {
 
   {#if importMsg}
     <div class="mh-rise-in mt-2">
-      <Alert variant={importMsg.kind === 'warn' ? 'destructive' : 'default'}>
+      <Alert role="status" variant={importMsg.kind === 'warn' ? 'destructive' : 'default'}>
         <AlertDescription>{importMsg.text}</AlertDescription>
       </Alert>
     </div>
@@ -634,6 +652,7 @@ function tabClass(selected: boolean): string {
           view={tab}
           refreshing={refreshing.has(item.favorite.uuid) || refreshingAll}
           onrefresh={() => refreshOne(item.favorite)}
+          ondelete={prepareDeleteFocus}
         />
       {:else}
         <!-- Group header, pure label. It used to be a filled bordered bar as
@@ -679,6 +698,7 @@ function tabClass(selected: boolean): string {
                   view={tab}
                   refreshing={refreshing.has(fav.uuid) || refreshingAll}
                   onrefresh={() => refreshOne(fav)}
+                  ondelete={prepareDeleteFocus}
                 />
               {/each}
             </div>
@@ -725,6 +745,7 @@ function tabClass(selected: boolean): string {
         type="file"
         accept="application/json,.json"
         class="sr-only"
+        tabindex="-1"
         aria-label="Impor file favorit"
         onchange={onImportFile}
       />

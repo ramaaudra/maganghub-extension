@@ -131,9 +131,22 @@ async function maybeTestFixture(
 
 /** Refresh a single Favorite and persist its liveStatus. */
 async function refreshOne(uuid: string, detailUrl: string): Promise<void> {
-	await ensureOffscreen();
 	const previous = (await getFavorite(uuid))?.liveStatus;
-	const response = await fetchAndParse(uuid, resolveDetailUrl(detailUrl));
+	const url = resolveDetailUrl(detailUrl);
+	if (!url) {
+		await setLiveStatus(
+			uuid,
+			toLiveStatus({
+				ok: false,
+				uuid,
+				error: "Tautan Lowongan bukan berasal dari MagangHub.",
+			}, previous),
+		);
+		await refreshToolbarBadge();
+		return;
+	}
+	await ensureOffscreen();
+	const response = await fetchAndParse(uuid, url);
 	const liveStatus = toLiveStatus(response, previous);
 	await setLiveStatus(uuid, liveStatus);
 	// B1: repaint the toolbar badge if this refresh introduced a change.
@@ -145,15 +158,17 @@ async function refreshAll(): Promise<void> {
 	const favorites = await listFavorites();
 	await ensureOffscreen();
 	await runWithConcurrency(
-		favorites,
+		favorites.filter((favorite) => resolveDetailUrl(favorite.detailUrl) !== null),
 		REFRESH_CONCURRENCY,
 		async (fav, index) => {
 			if (index > 0)
 				await delay(REFRESH_STAGGER_MS * (index % REFRESH_CONCURRENCY));
 			const previous = (await getFavorite(fav.uuid))?.liveStatus;
+			const url = resolveDetailUrl(fav.detailUrl);
+			if (!url) return;
 			const response = await fetchAndParse(
 				fav.uuid,
-				resolveDetailUrl(fav.detailUrl),
+				url,
 			);
 			await setLiveStatus(fav.uuid, toLiveStatus(response, previous));
 		},

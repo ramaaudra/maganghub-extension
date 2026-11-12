@@ -16,6 +16,8 @@ export default defineConfig({
 		description:
 			"Simpan Favorite, Catatan, dan Status Lamar di MagangHub. Semuanya tersimpan lokal tanpa mengakses kredensial SiapKerja.",
 		version: "0.3.4",
+		// The refresh flow depends on chrome.offscreen, available from Chrome 109.
+		minimum_chrome_version: "109",
 		// Route mark, rendered by scripts/render-icon.mjs from the canonical
 		// SVG source. Without these Chrome shows the grey puzzle default, which
 		// reads as an unvetted sideload — the wrong first impression for a

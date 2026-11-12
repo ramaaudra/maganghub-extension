@@ -111,18 +111,20 @@ test("delete permanent is guarded by an inline confirm and removes the favorite 
 
 	// Clicking "Hapus permanen" does NOT immediately delete — it swaps the row
 	// for an inline "Yakin? [Ya, hapus] [Batal]" confirm.
-	await popup.getByRole("button", { name: "Hapus permanen" }).click();
-	await expect(
-		popup.getByRole("button", { name: "Ya, hapus permanen" }),
-	).toBeVisible();
+	const deleteTrigger = popup.getByRole("button", { name: "Hapus permanen" });
+	await deleteTrigger.click();
+	const confirmDelete = popup.getByRole("button", { name: "Ya, hapus permanen" });
+	await expect(confirmDelete).toBeVisible();
+	await expect(confirmDelete).toBeFocused();
 	await expect(
 		popup.getByRole("button", { name: "Batal hapus" }),
 	).toBeVisible();
 
 	// Confirming deletes the record. The Arsip tab is now empty, and the star
 	// on MagangHub's page is cleared (the record is gone from storage).
-	await popup.getByRole("button", { name: "Ya, hapus permanen" }).click();
+	await confirmDelete.click();
 	await expect(popup.getByText(/Belum ada arsip/i)).toBeVisible();
+	await expect(popup.getByRole("searchbox", { name: "Cari favorit" })).toBeFocused();
 	await expect(star).toHaveAttribute("data-filled", "false");
 });
 
@@ -141,8 +143,10 @@ test("canceling the delete confirm keeps the archived favorite", async ({
 	await popup.getByRole("tab", { name: /Arsip/ }).click();
 	await openFirstCard(popup);
 
-	await popup.getByRole("button", { name: "Hapus permanen" }).click();
+	const deleteTrigger = popup.getByRole("button", { name: "Hapus permanen" });
+	await deleteTrigger.click();
 	await popup.getByRole("button", { name: "Batal hapus" }).click();
+	await expect(deleteTrigger).toBeFocused();
 
 	// The confirm is gone, the Pulihkan button is back, the favorite remains.
 	await expect(

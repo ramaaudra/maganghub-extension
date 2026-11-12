@@ -22,6 +22,17 @@ describe("resolveDetailUrl", () => {
 		const url = "https://maganghub.kemnaker.go.id/magang-nasional/lowongan/x";
 		expect(resolveDetailUrl(url)).toBe(url);
 	});
+
+	it.each([
+		"https://maganghub.kemnaker.go.id.attacker.example/lowongan",
+		"https://attacker.example/lowongan",
+		"//attacker.example/lowongan",
+		"http://maganghub.kemnaker.go.id/lowongan",
+		"https://user@maganghub.kemnaker.go.id/lowongan",
+		"javascript:alert(1)",
+	])("rejects a non-MagangHub URL: %s", (url) => {
+		expect(resolveDetailUrl(url)).toBeNull();
+	});
 });
 
 describe("toLiveStatus", () => {

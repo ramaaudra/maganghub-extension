@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onDestroy } from "svelte";
+import { onDestroy, tick } from "svelte";
 import { HugeiconsIcon } from "@hugeicons/svelte";
 import {
 	Archive02Icon,
@@ -30,6 +30,7 @@ let {
 	view = "aktif",
 	refreshing = false,
 	onrefresh = () => {},
+	ondelete = () => {},
 }: {
 	favorite: Favorite;
 	/** Which list the card is rendered in: "aktif" shows Segarkan + Arsipkan;
@@ -37,6 +38,7 @@ let {
 	view?: "aktif" | "arsip";
 	refreshing?: boolean;
 	onrefresh?: () => void;
+	ondelete?: (uuid: string) => void;
 } = $props();
 
 // ─── Collapse (readability rebuild) ─────────────────────────────────────────
@@ -145,6 +147,20 @@ async function onStatusLamarChange(event: Event): Promise<void> {
  *  "Yakin? [Ya, hapus] [Batal]" prompt. Reset on any storage sync that changes
  *  the underlying record, so a cross-tab write never leaves a stale confirm. */
 let confirmDelete = $state(false);
+let deleteTriggerButton = $state<HTMLButtonElement | null>(null);
+let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
+
+async function beginDeleteConfirmation(): Promise<void> {
+	confirmDelete = true;
+	await tick();
+	confirmDeleteButton?.focus();
+}
+
+async function cancelDeleteConfirmation(): Promise<void> {
+	confirmDelete = false;
+	await tick();
+	deleteTriggerButton?.focus();
+}
 
 $effect.pre(() => {
 	// Track the underlying record so a cross-tab sync (storage.onChanged → new
@@ -164,6 +180,7 @@ async function onRestore(): Promise<void> {
 }
 
 async function onDeletePermanent(): Promise<void> {
+	ondelete(favorite.uuid);
 	await removeFavorite(favorite.uuid);
 }
 
@@ -171,6 +188,7 @@ async function onDeletePermanent(): Promise<void> {
  *  so the select's value stays a plain string while the persisted field is a
  *  StatusLamar | undefined. */
 const statusLamarValue = $derived(favorite.statusLamar ?? "");
+const detailHref = $derived(resolveDetailUrl(favorite.detailUrl));
 const stage = $derived(favorite.statusLamar);
 const live = $derived(favorite.liveStatus);
 const lastCheckedLabel = $derived(terakhirDicek(live.lastChecked));
@@ -340,7 +358,7 @@ const dangerActionClass =
          line, which made cards uneven in height. -->
     <div
       class={cn(
-        'mt-1.5 flex min-w-0 items-center gap-2 text-xs',
+        'mt-1.5 flex min-w-0 items-center gap-1.5 text-xs',
         signalFlash && 'mh-signal-flash',
       )}
       data-signal-strip
@@ -351,7 +369,7 @@ const dangerActionClass =
         <span class="min-w-0 flex-1 truncate text-muted-foreground">Kuota belum diketahui</span>
       {/if}
 
-      <span class="ms-auto flex shrink-0 items-center gap-1.5">
+      <span class="ms-auto flex shrink-0 items-center gap-1 pe-1">
         {#if hasCatatan}
           <HugeiconsIcon
             icon={Note01Icon}
@@ -509,6 +527,7 @@ const dangerActionClass =
           <button
             type="button"
             class={dangerActionClass}
+            bind:this={confirmDeleteButton}
             onclick={onDeletePermanent}
             aria-label="Ya, hapus permanen"
             data-confirm-delete
@@ -518,7 +537,7 @@ const dangerActionClass =
           <button
             type="button"
             class={actionClass}
-            onclick={() => (confirmDelete = false)}
+            onclick={cancelDeleteConfirmation}
             aria-label="Batal hapus"
             data-cancel-delete
           >
@@ -540,7 +559,8 @@ const dangerActionClass =
               actionClass,
               'border-transparent bg-transparent px-2 text-destructive hover:bg-destructive/10',
             )}
-            onclick={() => (confirmDelete = true)}
+            bind:this={deleteTriggerButton}
+            onclick={beginDeleteConfirmation}
             aria-label="Hapus permanen"
             title="Hapus permanen — tidak bisa dikembalikan"
             data-delete-button
@@ -549,10 +569,10 @@ const dangerActionClass =
             Hapus permanen
           </button>
         {/if}
-        {#if favorite.detailUrl}
+        {#if detailHref}
           <a
             class="inline-flex min-h-7 max-w-full shrink-0 items-center py-1 text-start text-xs font-medium leading-tight text-primary underline-offset-2 hover:underline"
-            href={resolveDetailUrl(favorite.detailUrl)}
+            href={detailHref}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Buka di MagangHub"

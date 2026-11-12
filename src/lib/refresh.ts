@@ -23,10 +23,22 @@ import type { LiveStatus } from "./types";
 
 export const MAGANGHUB_ORIGIN = "https://maganghub.kemnaker.go.id";
 
-/** Resolve a stored detailUrl (relative path or absolute) to a fetchable URL. */
-export function resolveDetailUrl(detailUrl: string): string {
-	if (/^https?:\/\//i.test(detailUrl)) return detailUrl;
-	return MAGANGHUB_ORIGIN + (detailUrl.startsWith("/") ? "" : "/") + detailUrl;
+/** Resolve a stored relative or absolute detail URL only when it stays on MagangHub. */
+export function resolveDetailUrl(detailUrl: string): string | null {
+	try {
+		const url = new URL(detailUrl, `${MAGANGHUB_ORIGIN}/`);
+		if (
+			url.protocol !== "https:" ||
+			url.origin !== MAGANGHUB_ORIGIN ||
+			url.username !== "" ||
+			url.password !== ""
+		) {
+			return null;
+		}
+		return url.href;
+	} catch {
+		return null;
+	}
 }
 
 // ───────────────────────── popup ↔ background ─────────────────────────

@@ -75,6 +75,7 @@ test("import of a v1 (old-schema) file migrates records up to the current schema
 
 	// Set the file the hidden <input type="file"> will pick up.
 	const fileInput = popup.locator('input[type="file"]');
+	await expect(fileInput).toHaveAttribute("tabindex", "-1");
 	await fileInput.setInputFiles({
 		name: "maganghub-favorit-v1.json",
 		mimeType: "application/json",
@@ -87,6 +88,48 @@ test("import of a v1 (old-schema) file migrates records up to the current schema
 		popup.getByText(/Magang Data Analyst Impor Lama/i),
 	).toBeVisible();
 	await expect(popup.getByText(/Berhasil/i)).toBeVisible();
+	await expect(popup.locator('[data-slot="alert"]')).toHaveAttribute("role", "status");
+});
+
+test("import skips a favorite with a detail URL outside MagangHub", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	const popup = await openPopup(context, extensionId);
+	const file = {
+		schemaVersion: 6,
+		exportedAt: "2026-01-01T00:00:00Z",
+		count: 1,
+		favorites: [
+			{
+				schemaVersion: 6,
+				uuid: FIRST_UUID,
+				detailUrl: "https://attacker.example/phishing",
+				savedSnapshot: {
+					title: "Tautan Tidak Tepercaya",
+					organizer: "PT Impor",
+					location: "Jakarta",
+					capturedAt: "2026-01-01T00:00:00Z",
+				},
+				catatan: "",
+				liveStatus: { status: "unknown", lastChecked: null },
+				savedAt: "2026-01-01T00:00:00Z",
+				archivedAt: null,
+			},
+		],
+	};
+
+	await popup.locator('input[type="file"]').setInputFiles({
+		name: "untrusted-link.json",
+		mimeType: "application/json",
+		buffer: Buffer.from(JSON.stringify(file)),
+	});
+
+	await expect(popup.getByText(/bukan berasal dari MagangHub/i)).toBeVisible();
+	await expect(popup.getByText("Tautan Tidak Tepercaya")).toHaveCount(0);
+	await expect(popup.getByRole("link", { name: "Buka di MagangHub" })).toHaveCount(0);
 });
 
 test("import rejects a file from a newer schema than current with a warning, importing nothing", async ({
