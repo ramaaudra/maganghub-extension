@@ -120,9 +120,9 @@ components:
 
 The popup reads like a field notebook: sharp-cornered, plain-faced, dependable. Geist's geometric sans sets a Swiss, instrument-like tone; the single calm blue (oklch 0.5 0.134 242.749) is the only chromatic voice and it is used sparingly — to mark the Lowongan a user is still acting on, the link back to MagangHub, and focus. Everything else is ink on paper: near-black foreground (oklch 0.145 0 0) on pure white, with a light-gray border (oklch 0.922 0 0) and a muted field (oklch 0.97 0 0) carrying secondary surfaces. Depth is conveyed by 1px borders and the muted fill, not by shadow; the Card's faint `shadow-sm` is the only elevation and it never grows.
 
-The form language is intentionally binary. Containers, controls, inputs, and selects are square-cornered (radius `0rem`, from the preset's `--radius: 0rem`). The pill (`rounded-full`, 9999px) is reserved exclusively for state signals — status chips that say *Buka / Mengisi / Tutup* and *Status Lamar* stage chips. A pill on an action surface would read as decoration; a rectangle on a status chip would read as a button. The system keeps the two shapes strictly separated so shape itself carries meaning.
+The form language is sharp throughout. Containers, controls, inputs, selects, and status labels are square-cornered (radius `0rem`, from the preset's `--radius: 0rem`). The only rounded form (`rounded-full`, 9999px) is the tiny leading dot (`size-1.5`) inside state signals — *Status Kuota* chips (*Kuota belum penuh / Kuota penuh / Kuota belum diketahui* / *Refresh gagal*) and *Status Lamar* stage chips. Every action surface stays a sharp rectangle; status signals stay fill-less uppercase micro-labels led by a semantic dot.
 
-Voice is plain Indonesian, direct, never alarmist — matching PRODUCT.md. The system diverges from ADR-0004's original "match MagangHub's own shadcn/Tailwind aesthetic" commitment: the preset establishes a distinct Field-Notebook identity (blue accent, sharp corners, Geist) rather than a neutral mirror of MagangHub. ADR-0004 should be revisited if this identity is kept; the injected content-script toggles still mirror MagangHub's "Bagikan" geometry per ADR-0004 and are out of scope for this system.
+Voice is plain Indonesian, direct, never alarmist — matching PRODUCT.md. ADR-0008 formally supersedes ADR-0004's original "match MagangHub's own shadcn/Tailwind aesthetic" commitment for the popup: the preset establishes a distinct Field-Notebook identity (blue accent, sharp corners, Geist) rather than a neutral mirror of MagangHub. The injected content-script toggles still mirror MagangHub's "Bagikan" geometry per ADR-0004 and are out of scope for this system.
 
 **Key Characteristics:**
 - Sharp rectangles for every surface and control; status chips are sharp uppercase micro-labels with a tiny colored dot.
@@ -130,7 +130,7 @@ Voice is plain Indonesian, direct, never alarmist — matching PRODUCT.md. The s
 - Flat by default; the single `shadow-sm` lives on the Card and never escalates.
 - Geist Variable for every role; hierarchy is size + weight, never a second typeface.
 - 360px fixed popup; tight 8px rhythm; information-dense but calm.
-- Plain Indonesian copy; fixed vocabulary (Lowongan, Penyelenggara, Batch, Kuota, Pelamar, Favorite, Catatan, Status Lamar, Status Lowongan).
+- Plain Indonesian copy; fixed vocabulary (Lowongan, Penyelenggara, Batch, Kuota, Pelamar, Favorite, Catatan, Status Lamar, Status Kuota, Arsip, Preset Filter).
 
 ## Brand mark
 
@@ -140,7 +140,7 @@ The mark uses `#0069a8` Field Blue on `#f4f3ed` Paper with a one-pixel neutral b
 
 ## Colors
 
-A neutral ink-on-paper palette with one calm blue accent and a reserved destructive red. Status semantics (open/filling/closed) borrow Tailwind's emerald/amber/rose 100/700 pairs as ad-hoc surface fills — they are not design tokens and should not be introduced elsewhere.
+A neutral ink-on-paper palette with one calm blue accent and a reserved destructive red. Status semantics (*Kuota belum penuh* / *Kuota penuh* / *Refresh gagal*) borrow Tailwind's emerald/amber/rose text colors as ad-hoc signal text — they are not general surface tokens and should not be introduced elsewhere.
 
 ### Primary
 - **Field Blue** (`oklch(0.5 0.134 242.749)`): the single accent. Used on the active-stage card tint (`bg-primary/5` + `border-primary/40`), the *dilamar* stage chip (`bg-primary/10 text-primary`), the *Buka di MagangHub* link, and the focus ring. Never a large-surface fill. In dark mode it deepens to `oklch(0.443 0.11 240.79)`.
@@ -152,7 +152,7 @@ A neutral ink-on-paper palette with one calm blue accent and a reserved destruct
 - **Paper** (`oklch(1 0 0)`, `--background` / `--card` / `--popover`): every primary surface.
 - **Ink** (`oklch(0.145 0 0)`, `--foreground`): all body and heading text.
 - **Hairline** (`oklch(0.922 0 0)`, `--border` / `--input`): every 1px boundary — cards, inputs, selects, buttons, group toggles.
-- **Field** (`oklch(0.97 0 0)`, `--muted` / `--accent`): secondary surface fill — button hover, group toggle base (`bg-muted/40`), the *Tidak diketahui* status chip.
+- **Field** (`oklch(0.97 0 0)`, `--muted` / `--accent`): secondary surface fill — button hover, the boxed `Cari` input (`bg-muted`), loading skeletons, and status banners.
 - **Slate** (`oklch(0.556 0 0)`, `--muted-foreground`): secondary text — subtitles, meta lines, placeholder.
 - **Warm Paper** (`oklch(0.967 0.001 286.375)`, `--secondary`): available but currently unused in the popup.
 
@@ -170,10 +170,10 @@ A neutral ink-on-paper palette with one calm blue accent and a reserved destruct
 **Character:** A single geometric grotesque throughout. Geist's even color and open apertures keep a 360px popup legible at 12–16px without a second typeface. There is no display size; the popup's largest text is the 16px section title.
 
 ### Hierarchy
-- **Title** (Geist, 600, 16px, 1.3): the popup header *Favorit Lowongan* and `CardTitle`. The ceiling — nothing in the popup is larger.
+- **Title** (Geist, 600, 16px, 1.3): the popup header *SakuMagang* (ADR-0009) and `CardTitle`. The ceiling — nothing in the popup is larger.
 - **Body** (Geist, 400, 14px, 1.5): a Favorite's title (`font-medium` at this size), organizer, location, and the Catatan textarea.
-- **Label** (Geist, 500, 12px, 1.3): buttons (*Segarkan*, *Ekspor*, *Impor*, *Segarkan semua*), status chips, sort/select labels.
-- **Caption** (Geist, 400, 12px, 1.4): the *Tersimpan lokal di browser ini* subtitle, *Terakhir dicek* meta, *Tersimpan* flash, placeholder text — all `text-muted-foreground`.
+- **Label** (Geist, 500, 12px, 1.3): buttons (*Segarkan*, *Segarkan semua*, *Ekspor cadangan*, *Impor*, *Simpan filter ini*, *Terapkan* / *Buka filter*), status chips, sort/select labels.
+- **Caption** (Geist, 400, 12px, 1.4): *Terakhir dicek* meta, *Tersimpan* flash, placeholder text, preset summaries, and footer attribution/support links — all `text-muted-foreground`.
 
 ### Named Rules
 **The No-Display Rule.** The popup has no display/headline scale. 16px is the ceiling; if a screen needs a bigger headline, the screen is wrong for a 360px panel, not the type scale.
@@ -183,13 +183,13 @@ A neutral ink-on-paper palette with one calm blue accent and a reserved destruct
 
 The popup is a fixed **360px**-wide panel (ADR-0004), not a responsive page. The header sits on its own bottom border (`border-b px-4 pt-3 pb-2`); the body is a single column with a **10px** vertical rhythm between Favorites (`space-y-2.5`, `p-3`). There are no grids, no sidebars, no multi-column layouts — the 360px width forbids them. Spacing scale in use: 2px (chip vertical), 4px (control vertical), 8px (control gap), 10px (list rhythm, control horizontal), 12px (body padding), 16px (header / card horizontal padding).
 
-**The Read-at-Rest Rule.** A Favorite card is *reading* at rest and *controls* on demand. The resting card is exactly three lines — title + Status Lamar chip, Penyelenggara · Lokasi, then the decision line (seats, Catatan mark, Status Lowongan chip, chevron) — at ~80px, so about four fit the 360×600 viewport at a glance. Every control (Status Lamar select, Catatan, Segarkan, Arsipkan, Pulihkan, Hapus permanen, Buka di MagangHub) lives in a disclosure tray opened by clicking the card, which is itself the button. Two exceptions surface outside the tray because they are news rather than chrome: the **change notice** (a seat that moved since the last check) and the two **chips**. Before this rule the card stacked six always-visible bands at ~180px, so two cards filled the panel and a shortlist could not be compared — which is the one thing a shortlist is for.
+**The Read-at-Rest Rule.** A Favorite card is *reading* at rest and *controls* on demand. The resting card is exactly three lines — title + Status Lamar chip, Penyelenggara · Lokasi, then the decision line (seats, Catatan mark, Status Kuota chip, chevron) — at ~80px, so about four fit the 360×600 viewport at a glance. Every control (Status Lamar select, Catatan, Segarkan, Arsipkan, Pulihkan, Hapus permanen, Buka di MagangHub) lives in a disclosure tray opened by clicking the card, which is itself the button. Two exceptions surface outside the tray because they are news rather than chrome: the **change notice** (a seat that moved since the last check) and the two **chips**. Before this rule the card stacked six always-visible bands at ~180px, so two cards filled the panel and a shortlist could not be compared — which is the one thing a shortlist is for.
 
 The header carries the identity row (*SakuMagang* + *Segarkan semua* on `Aktif` only, height-pinned with `min-h-7`), then a borderless three-tab strip (`Aktif`, `Arsip`, `Filter`, with `tabular-nums` counts on `Arsip` and `Filter` when non-empty; the selected tab's 2px underline is the strip's only indicator). On `Aktif` and `Arsip`, the Favorites controls follow: a borderless row with *Urutkan* + *Tahap* underline selects, then a full-width **boxed** Cari field. On `Filter`, those Favorite-specific controls stay hidden so saved MagangHub Lowongan filter presets own the panel cleanly. One rule closes the header — its `border-b` — so the band reads as floating control rows over a filled field, not stacked hairlines (Cards line language). Advisories (health, unchecked count, import result) are single lines, never paragraphs. The *Urutkan* select shows foreground ink once the user moves off the tab's baseline default, so a non-default order is visible at a glance. Footer backup buttons stay on one compact wrapping row, while the trust trigger gets its own full-width row so long Indonesian copy cannot overflow the fixed panel.
 
 Saved Lowongan filter presets in the `Filter` tab follow the same Field-Notebook contract (ADR-0014): sharp corners (`--radius: 0rem`), 1px hairline borders, flat depth (`shadow-sm` on cards only), Geist Variable 12–14px, outline buttons only, and a borderless `EmptyState` with a *Buka Lowongan MagangHub* link when no presets exist. When the active browser tab is on a filtered MagangHub Lowongan URL, the tab surfaces either a contextual save card (*Filter aktif di tab ini* + outline *Simpan filter ini*) or a calm *Aktif di tab ini* highlight on the matching saved preset. Each preset card keeps its name, summary, and *Aktif di tab ini* badge as a calm reading block separated by a hairline divider from an explicit action row led by a Field-Blue outline open/apply button (*Terapkan* on a MagangHub tab, *Buka filter* elsewhere) alongside *Ubah nama*, contextual *Perbarui dari tab ini*, and inline-confirmed *Hapus*, announcing mutations through a persistent polite `role="status"` live region.
 
-Favorites collapse into per-**Penyelenggara** groups when one organizer holds more than three — but only under the sorts grouping is compatible with (`savedAt`, `organizer`, `archivedAt`; ADR-0012). Under *Lokasi* or *Urgensi* the order the label promises is strict — a group that collects every card of one org would silently break the A→Z or the urgency buckets — so cards stand alone and the list reads exactly as labeled. The group header is a *label, not a container*: a chevron, the organizer name (`text-xs font-semibold`), and the stage summary (`text-xs text-muted-foreground`) on one row over a bottom rule — no fill, no box. Only cards carry borders, so a screen of grouped Favorites shows one frame style instead of two competing ones.
+Favorites collapse into per-**Penyelenggara** groups when one organizer holds more than three — but only under the sorts grouping is compatible with (`savedAt`, `organizer`, `archivedAt`; ADR-0012). Under *Lokasi* or *Urgensi* the order the label promises is strict — a group that collects every card of one org would silently break the A→Z or the urgency buckets — so cards stand alone and the list reads exactly as labeled. The group header is a *label, not a container*: a chevron, the organizer name (`text-xs font-semibold`), and the stage summary (`text-xs text-muted-foreground`) on one row — no fill, no box, no rule. Only cards carry borders, so a screen of grouped Favorites shows one frame style instead of two competing ones.
 
 Dark mode is tokenized (`.dark` class) but the popup does not currently toggle it; the tokens exist so a future setting can switch without rework.
 
@@ -211,13 +211,13 @@ One form: the sharp rectangle (radius `0rem`, the preset's `--radius: 0rem`). Ca
 
 ### Buttons
 - **Shape:** sharp rectangle (`rounded-md`, 0rem).
-- **Outline (default):** transparent background, 1px `--border`, `text-foreground`, `px-2.5 py-1` (10px×4px), `text-xs font-medium`. Hover: `bg-muted`. Disabled: `opacity-50 cursor-not-allowed`. This is the *only* button style in the popup (*Segarkan*, *Segarkan semua*, *Ekspor*, *Impor*).
+- **Outline (default):** transparent background, 1px `--border`, `text-foreground`, `px-2.5 py-1` (10px×4px), `text-xs font-medium`. Hover: `bg-muted`. Disabled: `opacity-50 cursor-not-allowed`. This is the *only* button style in the popup (*Segarkan*, *Segarkan semua*, *Ekspor cadangan*, *Impor*, *Simpan filter ini*, *Ubah nama*, *Perbarui dari tab ini*, plus the Field-Blue outline *Terapkan* / *Buka filter* action on preset cards).
 - **Hover / Focus:** `transition-colors` to `bg-muted`; focus via `outline-ring/50`. No fill change, no lift.
 - **Primary (filled):** does not exist by design. See The Manual-Action Rule.
 
 ### Status chips
 - **Style:** sharp uppercase micro-label (sera Badge — `rounded-none`, `border-0`, `bg-transparent`, `px-0 py-0`, `text-[0.625rem] font-semibold tracking-widest uppercase`), with a `size-1.5 rounded-full bg-current` dot leading the text. Colour carries the semantic:
-  - Status Lowongan: *Buka* `text-emerald-600`, *Mengisi* `text-amber-600`, *Tutup* `text-rose-600`, *Tidak diketahui* `text-muted-foreground`, *Refresh gagal* `text-rose-600`.
+  - Status Kuota (ADR-0013): *Kuota belum penuh* `text-emerald-600`, *Kuota penuh* `text-amber-600`, *Kuota belum diketahui* `text-muted-foreground`, *Refresh gagal* `text-rose-600`.
   - Status Lamar: *Dilamar* `text-primary`, *Interview* `text-blue-600`, *Diterima* `text-emerald-600`, *Ditolak* `text-rose-600`.
 - **State:** chips are read-only labels, never interactive. No stage → no chip. The dot's color is the signal at a glance; the uppercase word confirms it.
 
@@ -230,7 +230,7 @@ One form: the sharp rectangle (radius `0rem`, the preset's `--radius: 0rem`). Ca
 - **Padding:** `py-0 gap-0` on the FavoriteCard shell — the resting row (`px-4 py-3`) and the tray (`px-4 pt-3 pb-3`) own their own padding, so a collapsed card has no dead space under it. Default Card keeps `py-6`.
 - **Resting row:** the whole row is a `<button>` carrying `aria-expanded` + an `aria-label` naming the Lowongan, with an inset focus ring. Hover feedback is the Card's hairline darkening, not a row fill. A separate small chevron target would waste the 360px width and invite mis-clicks. Cursor stays `default`: it is a disclosure, not a link.
 - **Tray:** separated by `border-t border-border/70` — a hairline, not a gap, so the expanded card still reads as one object. Enters with `.mh-rise-in` (200ms), the same motion the change notice and alerts use.
-- **Seat line:** `tabular-nums`, `whitespace-nowrap`, weight from `seatPressure` — `text-muted-foreground` while calm, `font-medium text-foreground` once tight or full. Colour is never the carrier here; the Status Lowongan chip owns that.
+- **Seat line:** `tabular-nums`, `whitespace-nowrap`, weight from `seatPressure` — `text-muted-foreground` while calm, `font-medium text-foreground` once tight or full. Colour is never the carrier here; the Status Kuota chip owns that.
 
 ### Inputs / Fields
 - **Style:** underline — `border-b` only, transparent background, sharp corners (sera convention: `border-b-input focus-visible:border-b-ring`). Used for the Catatan textarea (native `<textarea>` styled with the same underline classes) and the two selects.
@@ -249,14 +249,14 @@ One form: the sharp rectangle (radius `0rem`, the preset's `--radius: 0rem`). Ca
 - **Link Primary:** `text-primary underline-offset-2 hover:underline`, sharp rectangle, `text-xs font-medium`. Used for *Buka di MagangHub* — the exit back to the official site, never an in-popup navigation.
 
 ### Group toggle (signature)
-- A full-width **label**, not a container: no fill and no rule (`px-1 py-2`), with `aria-expanded` and a rotating `▾` glyph. Organizer name (`text-xs font-semibold`) at the start, stage summary (`text-xs text-muted-foreground`) at the end, on one row. The only "section header" in the popup. It gave up its box, then its rule (Cards line language): the cards below already carry borders, and a hairline above them made a screen of grouped Favorites alternate rule and box down a 360px column.
+- A full-width **label**, not a container: no fill and no rule (`px-1 py-2`), with `aria-expanded` and a rotating Hugeicons `ArrowDown01Icon` (`-rotate-180` when expanded, matching the Favorite card chevron). Organizer name (`text-xs font-semibold`) at the start, stage summary (`text-xs text-muted-foreground`) at the end, on one row. The only "section header" in the popup. It gave up its box, then its rule (Cards line language): the cards below already carry borders, and a hairline above them made a screen of grouped Favorites alternate rule and box down a 360px column.
 
 ### Empty states
 - **Borderless.** Centered text on the panel (`px-4 py-10`): a `text-sm font-medium` line, then a `text-xs text-muted-foreground` line capped at ~15rem so it wraps to two lines, not five. A Card frame around a "nothing here" message draws a box that reads as a broken row.
-- Every empty state uses a relevant muted line icon in a fixed 20px slot with a 12px gap. Star marks a first-run active list, Archive marks the archive view, and Search marks a filtered result with no match. The shared region has a 175px minimum so changing tabs changes the message, not the popup shell height. This slot is a layout contract, not decoration.
+- Every empty state uses a relevant muted line icon in a fixed 20px slot with a 12px gap. Star marks a first-run active list, Archive marks the archive view, Search marks a filtered result with no match, and Filter marks an empty Filter tab. The shared region has a 175px minimum so changing tabs changes the message, not the popup shell height. This slot is a layout contract, not decoration.
 
 ### Trust explainer (signature)
-- A disclosure with an underlined `text-primary` summary (*Kenapa SakuMagang tidak minta password?*) and muted body copy. The trigger sits on its own full-width row below the backup buttons, so the credential-free details stay available on demand without taking permanent footer space. The final footer line is the quiet creator attribution, linked to the portfolio. This matches PRODUCT.md principle 1 (trust is a construction, surfaced on demand).
+- A disclosure with an underlined `text-primary` summary (*Kenapa SakuMagang tidak minta password?*) and muted body copy. The trigger sits on its own full-width row below the backup buttons, so the credential-free details stay available on demand without taking permanent footer space. The final footer line holds the quiet creator attribution (`Created by @ramaaudra`) and optional support link (`Traktir kopi` on Trakteer) in a wrapping row so both stay inside the 360px panel even at large text sizes. This matches PRODUCT.md principle 1 (trust is a construction, surfaced on demand).
 
 ## Do's and Don'ts
 
@@ -264,7 +264,7 @@ One form: the sharp rectangle (radius `0rem`, the preset's `--radius: 0rem`). Ca
 - **Do** keep every surface and control square-cornered (`--radius: 0rem`); the only `rounded-full` is the status chip's leading dot.
 - **Do** use Field Blue (`oklch(0.5 0.134 242.749)`) only for the active-stage tint, the *dilamar* chip, the *Buka di MagangHub* link, and focus — ≤10% of any screen.
 - **Do** convey depth with 1px `--border` and `bg-muted`; use `shadow-sm` only on Cards and never larger.
-- **Do** write UI copy in plain Indonesian using the fixed vocabulary from `CONTEXT.md` (Lowongan, Penyelenggara, Batch, Kuota, Pelamar, Favorite, Catatan, Status Lamar, Status Lowongan, SiapKerja, MagangHub).
+- **Do** write UI copy in plain Indonesian using the fixed vocabulary from `CONTEXT.md` (Lowongan, Penyelenggara, Batch, Kuota, Pelamar, Favorite, Catatan, Status Lamar, Status Kuota, Arsip, Preset Filter, SiapKerja, MagangHub).
 - **Do** keep the popup at 360px; reach for the 10px list rhythm (`space-y-2.5`) and 8px control gap (`gap-2`) before adding new spacing values.
 - **Do** degrade loudly to the user, silently to the page (PRODUCT.md principle 5): `role="status"` banners for health/import states, never `console.error` in MagangHub's page.
 - **Do** title-case all-caps snapshot text at display time (`titleCase`) — MagangHub publishes many titles and Penyelenggara names shouted, and the repair is view-only: `savedSnapshot` stays byte-identical (ADR-0002) and search still matches the raw string.
@@ -283,5 +283,5 @@ One form: the sharp rectangle (radius `0rem`, the preset's `--radius: 0rem`). Ca
 - **Don't** state the same fact on both the resting row and the tray. "Belum dicek" as a chip and "saat disimpan" beside the seat count said one thing twice and wrapped the seat line onto two, which made cards uneven.
 - **Don't** render a `savedSnapshot.kuota`/`.pelamar` string under a hand-written label — those values already carry their own ("Kuota: 5"), which is what produced *"Kuota Kuota: 1"*. Go through `src/lib/seats.ts`, which owns the wording.
 - **Don't** reseed `catatanDraft` from an incoming record while the textarea has focus. Saving writes to storage, which fires `storage.onChanged`, which re-renders the card — an unguarded `$effect.pre` then discards whatever was typed since the save.
-- **Don't** claim a Chrome Web Store listing, users, ratings, press, or Kemnaker affiliation, or fabricate additional logo lockups — the Route mark is the only production identity asset (PRODUCT.md absences).
+- **Don't** fabricate install counts, ratings, reviews, press, or Kemnaker affiliation, or invent additional logo lockups — the Route mark is the only production identity asset (PRODUCT.md absences).
 - **Don't** treat this system as a mirror of MagangHub's aesthetic; the preset establishes a distinct Field-Notebook identity. If the project re-commits to ADR-0004's "feel native to MagangHub" goal, this DESIGN.md and the preset must be revisited together.

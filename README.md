@@ -37,10 +37,11 @@ Ekstensi ini adalah alternatif aman **by construction**, bukan sekadar janji.
 - **Bintangi Lowongan** dari halaman daftar atau detail, disimpan lokal sebagai Favorite
 - **Catatan**: catatan teks bebas per Favorite (alasan menyimpan); juga tampil di tooltip bintang
 - **Status Lamar**: pelacak tahap manual dengan tahap Belum dilamar → Dilamar → Interview → Diterima / Ditolak  
-  Selalu diisi pengguna; ekstensi tidak pernah mendeteksi status lamaran secara otomatis. Bisa diedit lewat kartu tahap di halaman detail dan chip di kartu daftar
+  Selalu diisi pengguna; ekstensi tidak pernah mendeteksi status lamaran secara otomatis. Bisa diedit di popup dan lewat kartu tahap ("Lamaranku · catatan pribadi") di sidebar halaman detail
 - **Status Kuota**: refresh Kuota/Pelamar live dari halaman detail publik, untuk satu Favorite atau sekaligus semua (dibatasi throttle, lewat offscreen document). Kuota penuh tetap bisa didaftarkan selama jendela pendaftaran Kemnaker terbuka. Perubahan ditandai badge di popup
-- **Warna urgensi** pada kartu daftar berdasarkan sisa kursi / tekanan Kuota
-- **Daftar Favorite di popup**: cari, urutkan (termasuk Status Lamar lalu sisa kursi), kelompokkan per Penyelenggara (bisa dilipat)
+- **Daftar Favorite di popup**: cari (termasuk Catatan), filter per Tahap (`Status Lamar`), urutkan (`Terbaru disimpan`, `Urgensi`, `Penyelenggara`, `Lokasi`, diingat per sesi), kelompokkan per Penyelenggara saat urutan kompatibel (bisa dilipat)
+- **Arsip**: sembunyikan sementara Favorite di tab `Arsip` tanpa menghapus data (bisa dipulihkan lewat `Pulihkan` atau dihapus lewat `Hapus permanen`). Bintang di halaman MagangHub tetap terisi selama data masih tersimpan, dan Favorite terarsip dilewati oleh badge perubahan maupun refresh
+- **Preset Filter Lowongan**: simpan pencarian/filter URL MagangHub (termasuk pencarian kata kunci) langsung dari tombol `Simpan filter` di halaman Lowongan atau dari tab `Filter` di popup, lalu terapkan/buka, ubah nama, perbarui dari tab aktif, atau hapus secara lokal tanpa menambah permission
 - **Ekspor / impor** Favorite sebagai JSON, dengan migrasi skema
 - **Indikator kesehatan injeksi**: saat markup MagangHub berubah dan injeksi gagal, popup memberi tahu, bukan gagal diam-diam
 
@@ -117,7 +118,7 @@ npm run format       # biome format
 | Content script | DOM biasa di dalam closed Shadow DOM (tanpa runtime framework di MagangHub) |
 | Background / refresh | Service worker MV3 + offscreen document |
 
-E2E dijalankan terhadap fixture HTML MagangHub yang direkam di `e2e/`, bukan situs live.
+E2E (`e2e/`) dijalankan terhadap fixture HTML MagangHub yang direkam di `test/fixtures/`, bukan situs live.
 
 ## Mengapa ini aman
 
@@ -128,16 +129,16 @@ Ini bisa diverifikasi dari prompt permission saat instalasi:
 
 | Permission | Kegunaan |
 |---|---|
-| `storage` | Menyimpan Favorite di `chrome.storage.local` |
+| `storage` | Menyimpan Favorite, Catatan, Status Lamar, Arsip, dan preset filter di `chrome.storage.local` (serta preferensi urutkan per sesi di `chrome.storage.session`) |
 | `offscreen` | Mem-parse HTML detail publik untuk refresh Status Kuota |
 | `https://maganghub.kemnaker.go.id/*` | Membaca halaman daftar/detail publik yang memang kamu buka |
 
-**Yang sengaja tidak diminta:** `cookies`, `identity`, `<all_urls>`, backend, analytics.
+**Yang sengaja tidak diminta:** `cookies`, `identity`, `tabs`, `<all_urls>`, backend, analytics.
 
 Situs pencuri kredensial tidak bisa meniru postur ini secara jujur. Mendeteksi
 otomatis "sudah dilamar" berarti harus membaca sesi login, permukaan serangan yang
 justru dihindari produk ini. Itulah kenapa **Status Lamar sengaja manual**.
-Dasar keputusan lengkap: [`docs/adr/0001`](docs/adr/).
+Dasar keputusan lengkap: [`docs/adr/0001`](docs/adr/0001-credential-free-local-first.md).
 
 ## Arsitektur
 
@@ -145,18 +146,18 @@ Tiga permukaan:
 
 | Permukaan | Peran |
 |---|---|
-| **Halaman daftar** (`/magang-nasional/lowongan`) | Toggle bintang di setiap kartu Lowongan; injeksi ulang saat DOM SPA berubah |
-| **Halaman detail** (`/magang-nasional/lowongan/<slug>-<uuid>`) | Toggle Favorite di samping kontrol "Bagikan" MagangHub |
-| **Popup** (lebar tetap 360px) | UI Favorite milik sendiri: daftar, Catatan, Status Lamar, refresh, cari/urut, ekspor/impor |
+| **Halaman daftar** (`/magang-nasional/lowongan`) | Toggle bintang di setiap kartu Lowongan + tombol `Simpan filter` di samping "Reset Filter" saat filter aktif; injeksi ulang saat DOM SPA berubah |
+| **Halaman detail** (`/magang-nasional/lowongan/<slug>-<uuid>`) | Toggle Favorite di samping kontrol "Bagikan", kartu tahap Status Lamar di sidebar untuk Favorite tersimpan, dan bintang di kartu "Lowongan Serupa" |
+| **Popup** (lebar tetap 360px) | UI milik sendiri dengan tab `Aktif`, `Arsip`, dan `Filter`: daftar Favorite, Catatan, Status Lamar, refresh, cari/filter tahap/urut, preset filter, ekspor/impor |
 
 ```
 src/
 ├── entrypoints/
-│   ├── background.ts           # service worker, messaging, lifecycle offscreen
-│   ├── maganghub.content.ts    # injeksi list + detail (closed Shadow DOM)
-│   └── popup/                  # aplikasi popup Svelte
-├── lib/                        # storage favorite, refresh, parse, migrasi skema
-├── offscreen/                  # fetch tanpa kredensial + DOMParser untuk refresh
+│   ├── background.ts           # service worker, messaging, lifecycle offscreen, queue mutasi preset filter
+│   ├── maganghub.content.ts    # injeksi bintang, Simpan filter, toggle detail, kartu tahap (closed Shadow DOM)
+│   ├── offscreen/              # fetch tanpa kredensial + DOMParser untuk refresh Status Kuota
+│   └── popup/                  # aplikasi popup Svelte (tab Aktif, Arsip, Filter)
+├── lib/                        # storage favorite, preset filter, refresh, parse, migrasi skema
 └── public/icon/                # Route mark toolbar assets (blue on Paper)
 ```
 
@@ -167,15 +168,20 @@ Keputusan utama ada di `docs/adr/`:
 - **0004**: closed Shadow DOM untuk UI yang diinjeksi
 - **0005**: offscreen document untuk refresh HTML publik
 - **0009**: nama produk adalah SakuMagang
+- **0010**: Arsip sebagai soft-hide tanpa menghapus data
+- **0013**: Status Kuota mengikuti jendela pendaftaran Kemnaker
+- **0014**: Preset Filter menyimpan URL pencarian Lowongan MagangHub
 
 ## Dokumentasi
 
 | Dokumen | Isi |
 |---|---|
-| [`CONTEXT.md`](CONTEXT.md) | Glosarium domain (Lowongan, Favorite, Status Lamar, …) |
-| [`PRODUCT.md`](PRODUCT.md) | Postur produk, prinsip, batasan |
-| [`DESIGN.md`](DESIGN.md) | Sistem visual popup |
-| [`docs/adr/`](docs/adr/) | Architecture Decision Records |
+| [`CONTEXT.md`](CONTEXT.md) | Glosarium domain (`Lowongan`, `Favorite`, `Status Lamar`, `Status Kuota`, `Arsip`, `Preset Filter`, …) |
+| [`PRODUCT.md`](PRODUCT.md) | Postur produk, fitur yang sudah dirilis, prinsip, dan batasan |
+| [`DESIGN.md`](DESIGN.md) | Sistem visual popup ("The Field Notebook") |
+| [`docs/adr/`](docs/adr/) | Architecture Decision Records (`0001`–`0014`) |
+| [`CHROMEWEBSTORE.md`](CHROMEWEBSTORE.md) | Listing, disclosure privasi, dan alur rilis Chrome Web Store |
+| [`CHANGELOG.md`](CHANGELOG.md) | Catatan perubahan per rilis |
 | [`AGENTS.md`](AGENTS.md) | Kesepakatan kerja agent/kontributor |
 
 Sumber: [github.com/ramaaudra/maganghub-extension](https://github.com/ramaaudra/maganghub-extension)

@@ -36,17 +36,17 @@ The trade-off is stated openly in ADR-0001: features that would need the session
 
 Two injected surfaces plus one owned surface:
 
-- **MagangHub list page** (`/magang-nasional/lowongan`) — a star toggle injected into every Lowongan card. MagangHub is a Next.js SPA: filters and pagination swap cards in place, and list ↔ detail is a client-side route change, so injection re-runs on DOM mutation.
-- **MagangHub detail page** (`/magang-nasional/lowongan/<slug>-<uuid>`) — a favorite toggle injected into MagangHub's own share cluster beside "Bagikan", sized to match it. The detail page also renders a "Lowongan Serupa" grid of the same card markup, which stars like the list.
-- **Extension popup** — the owned surface. 360px wide, fixed. Manages the whole Favorites list.
+- **MagangHub list page** (`/magang-nasional/lowongan`) — a star toggle injected into the bottom-right corner of every Lowongan card, plus a compact **Simpan filter** button (with the SakuMagang Route mark) injected beside MagangHub's **Reset Filter** button when sidebar filters are active (ADR-0014). MagangHub is a Next.js SPA: filters and pagination swap cards in place, and list ↔ detail is a client-side route change, so injection re-runs on DOM mutation.
+- **MagangHub detail page** (`/magang-nasional/lowongan/<slug>-<uuid>`) — a favorite toggle injected into MagangHub's own share cluster beside "Bagikan", sized to match it, plus a **Status Lamar** stage card ("Lamaranku · catatan pribadi") mounted at the end of the detail sidebar for saved Favorites (ADR-0007). The detail page also renders a "Lowongan Serupa" grid of the same card markup, which stars like the list.
+- **Extension popup** — the owned surface. 360px wide, fixed. Houses three tabs: **Aktif**, **Arsip**, and **Filter** (saved Lowongan filter presets).
 
-Both injected toggles live in a closed Shadow DOM (ADR-0004): styles are isolated from MagangHub's Tailwind and vice-versa, and no framework runtime is shipped to the page.
+All injected controls live in closed Shadow DOMs (ADR-0004): styles are isolated from MagangHub's Tailwind and vice-versa, and no framework runtime is shipped to the page.
 
-MagangHub's markup is not under our control. When a selector stops matching, the extension degrades silently on the page and reports `degraded` health, which the popup surfaces as "extension mungkin butuh update".
+MagangHub's markup is not under our control. When a selector stops matching, the extension degrades silently on the page and reports `degraded` health, which the popup surfaces as "Extension mungkin butuh update".
 
 ## Capabilities and Constraints
 
-**Confirmed shipped:** star toggle on list cards; toggle on detail pages; cross-surface and cross-tab state sync via `chrome.storage.local`; popup Favorites list with empty state; Catatan editor; manual Status Lamar; per-Favorite and "refresh all" Status Kuota refresh (throttled, offscreen document, public HTML only); search and sort; JSON export/import with schema migration and local-authoritative merge; injection health indicator; trust explainer; **Archive** — soft-hide Favorites from the active list (restorable, data intact), with Aktif/Arsip tabs, excluded from refresh and the toolbar badge (ADR-0010).
+**Confirmed shipped:** star toggle on list cards; toggle + Status Lamar stage card on detail pages; cross-surface and cross-tab state sync via `chrome.storage.local`; popup Favorites list (read-at-rest cards with disclosure trays, ADR-0011) with shared empty states; Catatan editor (with star tooltip on page); manual Status Lamar; per-Favorite and "Segarkan semua" Status Kuota refresh aligned with Kemnaker's registration window (throttled, offscreen document, public HTML only, ADR-0005 / ADR-0013); search (including Catatan), Tahap filter, Urgensi and other session-remembered sorts, and sort-conditional Penyelenggara grouping (ADR-0012); JSON export/import with schema migration and local-authoritative merge; **Arsip** — soft-hide Favorites from the active list (restorable, data intact), with Aktif/Arsip tabs, excluded from refresh and the toolbar badge (ADR-0010); **Preset Filter** — save, apply/open, rename, update, and delete canonicalized MagangHub Lowongan search URLs via the injected `Simpan filter` button and the popup's `Filter` tab without adding permissions (ADR-0014); injection health indicator; trust explainer, creator attribution, and Trakteer support link in the popup footer.
 
 **Technical constraints:**
 - MV3 extension built with WXT; Svelte + Tailwind + shadcn-svelte in the popup only; plain DOM in the content script (ADR-0004).
@@ -54,10 +54,11 @@ MagangHub's markup is not under our control. When a selector stops matching, the
 - Copy is Indonesian throughout the user-facing surface.
 - Refresh fetches public detail HTML from an offscreen document (ADR-0005) with credentials omitted, and must stay throttled — it hits a government site we do not own.
 - Favorites are schema-versioned (`SCHEMA_VERSION = 6`) with a lazy migration registry; an upgrade must never lose stored Favorites.
-- Chrome is the primary target; a Firefox build target exists (`wxt -b firefox`) but is not a confirmed shipping commitment.
+- Saved filter presets are stored separately under `ui:filterPresets:v1` so Favorites export/import and schema migrations never couple to UI search shortcuts (ADR-0014).
+- Chrome is the primary target (published on Chrome Web Store with automated tag-based publishing); a Firefox build target exists (`wxt -b firefox`) but is not a confirmed shipping commitment.
 
 **Undecided — do not assume settled:**
-- **Store artwork.** No screenshots, promo tiles, or listing copy exist. The toolbar icon does (see Brand Commitments); everything a Web Store listing would need does not.
+- **Store artwork updates.** Listing copy (`CHROMEWEBSTORE.md`, `store-assets/cws-listing-copy.md`) and HTML promo/showcase sources (`store-assets/`) exist alongside the Route toolbar icon, while refreshed store screenshots and exported promo tiles still need manual sync in the Developer Dashboard.
 - **Firefox as a supported channel.** Build script exists; the commitment does not.
 - **Repo and package identity.** The GitHub repo and `package.json` are still `maganghub-extension`. Left deliberately: renaming the repo breaks the public URL this product cites as its auditability proof, and the package name is never user-visible. Package name ≠ product name.
 
@@ -69,21 +70,21 @@ The popup carries its own identity — a "Field-Notebook" look (one calm blue ac
 
 Voice: plain Indonesian, direct, no alarm. The health warning and the trust explainer both state facts a user can act on without dramatizing them.
 
-Vocabulary is fixed and non-negotiable across code, docs, and UI: **SakuMagang**, **Lowongan**, **Penyelenggara**, **Batch**, **Kuota**, **Pelamar**, **Favorite**, **Catatan**, **Status Lamar**, **Status Kuota**, **SiapKerja**, **MagangHub**. See `CONTEXT.md` for each term and its banned alternatives.
+Vocabulary is fixed and non-negotiable across code, docs, and UI: **SakuMagang**, **Lowongan**, **Penyelenggara**, **Batch**, **Kuota**, **Pelamar**, **Favorite**, **Catatan**, **Status Lamar**, **Status Kuota**, **Arsip**, **Preset Filter**, **SiapKerja**, **MagangHub**. See `CONTEXT.md` for each term and its banned alternatives.
 
 ## Evidence on Hand
 
 - `CONTEXT.md` — the domain glossary; the authority on terminology.
-- `docs/adr/0001`–`0008` — the eight architectural decisions, each with its rejected alternative recorded. ADR-0008 supersedes the popup-aesthetic portion of ADR-0004; the content-script split in ADR-0004 stands.
-- GitHub issue #1 — the MVP PRD with 50 user stories; issues #2–#10 are its implementation slices.
-- `e2e/pages/` — recorded HTML fixtures of real MagangHub pages, captured via the Camoufox automation server. These are the ground truth for MagangHub's actual markup and are what the Playwright suite runs against.
+- `docs/adr/0001`–`0014` — the fourteen architectural decisions, each with its rejected alternative recorded. ADR-0008 supersedes the popup-aesthetic portion of ADR-0004 (the content-script split in ADR-0004 stands); ADR-0013 replaces open/filling/closed with Status Kuota; ADR-0014 models saved Lowongan filter presets.
+- GitHub issue #1 — the MVP PRD with 50 user stories; issues #2–#10 are its implementation slices; issue #24 covers saved Lowongan filter presets.
+- `test/fixtures/` — recorded HTML fixtures of real MagangHub pages, captured via the Camoufox automation server. These are the ground truth for MagangHub's actual markup and are what the Playwright suite in `e2e/` runs against.
 - Open-source repository: `https://github.com/ramaaudra/maganghub-extension` — the auditability claim rests on this being public.
+- Live Chrome Web Store listing: `https://chromewebstore.google.com/detail/sakumagang/innmoppneghgcciphiddhlgaakoenppf`, documented in `CHROMEWEBSTORE.md` and `store-assets/`.
 
 **Absences future work must not fabricate:**
-- **No Chrome Web Store listing.** Confirmed not published. No surface may claim it is installable from the Web Store, link to a store page, or imply a trusted-source install. Sideload/dev-load is the only current install path.
-- **No users, install counts, ratings, reviews, or testimonials.** Zero. Do not invent social proof.
+- **No fabricated install counts, ratings, reviews, or testimonials.** Never invent social proof or usage numbers not backed by a real source.
 - **No press, endorsement, or affiliation with Kemnaker.** The extension is unofficial and third-party; implying otherwise would be false and would undermine the trust posture it is built on.
-- **No screenshots or store artwork.** A toolbar icon exists (the Route mark, ADR-0009); nothing else does — no promo tiles, no listing screenshots, no illustrated logo lockup.
+- **No additional logo lockups.** The Route mark (`src/public/icon/route.svg`, ADR-0009) is the sole production brand mark.
 - **No telemetry or analytics**, by design — so no usage data exists to cite.
 
 ## Product Principles
@@ -91,7 +92,7 @@ Vocabulary is fixed and non-negotiable across code, docs, and UI: **SakuMagang**
 1. **Trust is a construction, not a claim.** Every feature is judged first on whether it needs the SiapKerja session or a server. If it does, it does not ship. Auditable permissions and public source are part of the product, not the README.
 2. **Manual beats magic when magic costs credentials.** Status Lamar is user-set because detecting it would require reading the login session. Where automation would breach the posture, make the manual path fast and obvious instead of apologizing for it.
 3. **The user's data outlives the listing.** A Favorite keeps an immutable snapshot alongside a live reference (ADR-0002). A removed Lowongan, a failed refresh, a schema upgrade, an unlucky import — none of them may lose what the user saved.
-4. **Feel native to MagangHub, on MagangHub.** Injected UI adopts the host page's geometry and idiom. The popup adopts its aesthetic. The extension should read as a missing feature of the site, not as an add-on sitting on top of it.
+4. **Feel native on MagangHub; stay unmistakably separate in the popup.** Injected UI adopts the host page's geometry and idiom (ADR-0004), while carrying clear SakuMagang attribution where ownership matters (stage card, `Simpan filter`). The popup carries its own Field-Notebook identity (ADR-0008) so its credential-free, third-party posture is legible at first glance.
 5. **Break loudly to the user, silently to the page.** MagangHub's markup will change. When it does, never throw into their page or log errors in their console — degrade, and tell the user plainly in the popup that the extension needs an update.
 
 ## Accessibility & Inclusion

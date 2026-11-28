@@ -64,5 +64,5 @@ Close tabs (`DELETE /tabs/<tabId>?userId=impl`) and stop the server (`pkill -f s
 
 ## Pointers
 
-- Spec & decisions: issue #1, `CONTEXT.md`, `docs/adr/0001`–`0005`.
+- Spec & decisions: issue #1, `CONTEXT.md`, `docs/adr/`.
 - Target URL: `https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=`
