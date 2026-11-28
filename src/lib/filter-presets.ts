@@ -24,6 +24,12 @@ const FALSY_FLAG_VALUES = new Set(["0", "false", "no", "tidak"]);
 const TRUTHY_FLAG_VALUES = new Set(["1", "true", "yes", "ya"]);
 
 const SORT_PARAM_KEYS = new Set(["sort", "sort_by", "order_by", "order"]);
+const DEFAULT_SORT_VALUES = new Set(["default", "peluang_terbesar"]);
+const TRACKING_PARAM_KEYS = new Set(["fbclid", "gclid", "ref"]);
+
+function isTrackingParam(lowerKey: string): boolean {
+	return lowerKey.startsWith("utm_") || TRACKING_PARAM_KEYS.has(lowerKey);
+}
 
 const SORT_VALUE_LABELS: Readonly<Record<string, string>> = {
 	newest: "Terbaru",
@@ -156,7 +162,13 @@ export function normalizeLowonganFilterUrl(
 		if (!key || !value) continue;
 
 		const lowerKey = key.toLowerCase();
-		if (lowerKey === "page") continue;
+		if (lowerKey === "page" || isTrackingParam(lowerKey)) continue;
+		if (
+			SORT_PARAM_KEYS.has(lowerKey) &&
+			DEFAULT_SORT_VALUES.has(value.toLowerCase())
+		) {
+			continue;
+		}
 		if (
 			DISABILITY_PARAM_KEYS.has(lowerKey) &&
 			FALSY_FLAG_VALUES.has(value.toLowerCase())
@@ -546,7 +558,7 @@ function sanitizeStoredPreset(value: unknown): SavedFilterPreset | null {
 		id,
 		name,
 		url: normalized.url,
-		summary: summarizeFilterUrl(normalized.url),
+		summary: normalized.summary,
 		createdAt,
 		updatedAt,
 	};
@@ -655,12 +667,7 @@ function truncatePresetText(text: string, maxLength: number): string {
 	if (trimmed.length <= maxLength) return trimmed;
 	if (maxLength <= 1) return "…".slice(0, maxLength);
 
-	const budget = maxLength - 1;
-	let acc = "";
-	for (const ch of trimmed) {
-		if (acc.length + ch.length > budget) break;
-		acc += ch;
-	}
-	const cleaned = acc.replace(/[\s·]+$/u, "");
-	return `${cleaned || acc}…`;
+	const clipped = clampCodeUnits(trimmed, maxLength - 1);
+	const cleaned = clipped.replace(/[\s·]+$/u, "");
+	return `${cleaned || clipped}…`;
 }

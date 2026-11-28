@@ -28,6 +28,7 @@ let {
 	onDelete: (preset: SavedFilterPreset) => Promise<void>;
 } = $props();
 
+let openButton = $state<HTMLButtonElement | null>(null);
 let renaming = $state(false);
 let renameDraft = $state("");
 let renameError = $state<string | null>(null);
@@ -105,7 +106,10 @@ async function handleUpdateUrl(): Promise<void> {
 		const error = await onUpdateFromTab(preset);
 		if (error) {
 			updateError = error;
+			return;
 		}
+		await tick();
+		openButton?.focus();
 	} finally {
 		updatingUrl = false;
 	}
@@ -164,6 +168,7 @@ const dangerActionClass =
 		type="button"
 		class="w-full cursor-pointer rounded-none px-3.5 py-2.5 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 		aria-label={`Buka preset ${preset.name} di MagangHub`}
+		bind:this={openButton}
 		data-preset-open
 		onclick={(event) => onOpen(preset, event)}
 		onauxclick={(event) => {

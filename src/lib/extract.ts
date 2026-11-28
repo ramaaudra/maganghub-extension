@@ -275,14 +275,34 @@ export function findResetFilterAnchor(
 	return fallback;
 }
 
+const RESPONSIVE_DISPLAY_CLASS_RE =
+	/^(?:sm|md|lg|xl|2xl):(block|inline|inline-block|flex|inline-flex|grid|inline-grid|table|contents)$/;
+
 function isHiddenElement(el: HTMLElement): boolean {
 	if (el.hidden || el.getAttribute("aria-hidden") === "true") return true;
 	if (el.closest("[hidden], [aria-hidden='true']")) return true;
+	const view =
+		el.ownerDocument?.defaultView ??
+		(typeof window !== "undefined" && el.isConnected ? window : null);
 	let current: HTMLElement | null = el;
 	while (current) {
 		if (
 			current.style.display === "none" ||
 			current.style.visibility === "hidden"
+		) {
+			return true;
+		}
+		if (view && current.isConnected) {
+			const computed = view.getComputedStyle(current);
+			if (computed.display === "none" || computed.visibility === "hidden") {
+				return true;
+			}
+		}
+		if (
+			current.classList.contains("hidden") &&
+			!Array.from(current.classList).some((cls) =>
+				RESPONSIVE_DISPLAY_CLASS_RE.test(cls),
+			)
 		) {
 			return true;
 		}

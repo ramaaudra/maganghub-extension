@@ -278,7 +278,7 @@ One form: the sharp rectangle (radius `0rem`, the preset's `--radius: 0rem`). Ca
 - **Don't** use emerald/amber/rose outside status chips and the change-notice / health banners — they are state signals, not a palette.
 - **Don't** add a second typeface or a display size; Geist Variable at 12–16px is the whole hierarchy.
 - **Don't** use `--destructive` for anything but genuine failure (*Refresh gagal*, import error).
-- **Don't** reintroduce a second full-width rule in the header. The tabs+sort row stays borderless, Cari is the one boxed field, and the header's single `border-b` closes the band — three stacked hairlines are exactly the crowded read the Cards line language removed.
+- **Don't** reintroduce a second full-width rule in the header. Both the 3-tab strip row and the compact *Urutkan* / *Tahap* row stay borderless, Cari is the one boxed field, and the header's single `border-b` closes the band — stacked hairlines are exactly the crowded read the Cards line language removed.
 - **Don't** promote a control out of the card's disclosure tray to "make it easier to reach" — the resting card is reading, and every band added back costs the shortlist a comparable row. Only news (the change notice) and status (the two chips) live outside it.
 - **Don't** state the same fact on both the resting row and the tray. "Belum dicek" as a chip and "saat disimpan" beside the seat count said one thing twice and wrapped the seat line onto two, which made cards uneven.
 - **Don't** render a `savedSnapshot.kuota`/`.pelamar` string under a hand-written label — those values already carry their own ("Kuota: 5"), which is what produced *"Kuota Kuota: 1"*. Go through `src/lib/seats.ts`, which owns the wording.

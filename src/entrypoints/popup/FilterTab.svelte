@@ -143,6 +143,11 @@ async function submitSavePreset(event: SubmitEvent): Promise<void> {
 		saveError = null;
 		await onChanged();
 		announceStatus(`Preset "${result.preset.name}" tersimpan.`);
+		await tick();
+		const savedOpenButton = document.querySelector<HTMLButtonElement>(
+			`[data-preset-id="${CSS.escape(result.preset.id)}"] [data-preset-open]`,
+		);
+		savedOpenButton?.focus();
 	} finally {
 		saving = false;
 	}

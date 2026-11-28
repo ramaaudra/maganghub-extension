@@ -188,6 +188,45 @@ test("tracks SPA active-filter bar removal/re-appearance, pushState URL changes,
 	await expect(host).toHaveCount(0);
 });
 
+test("syncs UI-to-UI: saving on-page appears in popup Filter tab and deleting in popup resets on-page button", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page, { listFixture: "lowongan-list-filtered.html" });
+	await page.goto(FILTERED_URL);
+
+	const host = page.locator(SAVE_HOST);
+	await expect(host).toHaveAttribute("data-saved", "false");
+	await host.click();
+	await expect(host).toHaveAttribute("data-saved", "true");
+
+	// Open the popup and switch to the Filter tab: the preset saved on-page
+	// must be immediately visible in the popup UI.
+	const popup = await openPopup(context, extensionId);
+	const filterTab = popup.getByRole("tab", { name: /^Filter/ });
+	await expect(filterTab).toContainText("(1)");
+	await filterTab.click();
+
+	const card = popup.locator("[data-preset-id]").first();
+	await expect(card.locator("[data-preset-name]")).toHaveText(
+		"Sarjana · Kota Jakarta Selatan",
+	);
+	await expect(card.locator("[data-preset-active-badge]")).toHaveText(
+		"Aktif di tab ini",
+	);
+
+	// Delete the preset through the popup's inline confirmation (Hapus -> Ya, hapus).
+	await card.getByRole("button", { name: /Hapus preset Sarjana/ }).click();
+	await card.getByRole("button", { name: /Ya, hapus preset Sarjana/ }).click();
+
+	await expect(popup.locator("[data-preset-id]")).toHaveCount(0);
+
+	// The on-page Simpan filter button immediately flips back to unsaved state.
+	await expect(host).toHaveAttribute("data-saved", "false");
+	await expect(host).toHaveAttribute("data-label", "Simpan filter");
+});
+
 test("injects nothing and keeps health ok when Reset Filter is absent (unfiltered or keyword-only)", async ({
 	page,
 	context,

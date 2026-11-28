@@ -161,6 +161,9 @@ test("saves active MagangHub filters (including keyword-only), validates inline,
 	await expect(popup.locator("[data-filter-status]")).toContainText(
 		"Frontend S1 Jaksel",
 	);
+	// Keyboard focus moves cleanly to the newly saved preset's open button
+	// after the contextual save card unmounts.
+	await expect(card.locator("[data-preset-open]")).toBeFocused();
 
 	// Navigate MagangHub tab to a keyword-only search (where MagangHub omits Reset Filter).
 	await page.bringToFront();
@@ -250,6 +253,23 @@ test("1-click quick access updates an active MagangHub tab in place and opens a 
 		"3174",
 	);
 	await modifierOpenedTab.close();
+
+	// Middle-click (auxclick) on a saved preset card while the active tab is
+	// MagangHub opens a NEW tab without navigating the active MagangHub tab.
+	await page.bringToFront();
+	await page.goto(LIST_URL);
+	await popup.bringToFront();
+	const middleNewPagePromise = context.waitForEvent("page");
+	await popup
+		.getByRole("button", { name: "Buka preset S1 Jaksel di MagangHub" })
+		.click({ button: "middle" });
+	const middleOpenedTab = await middleNewPagePromise;
+	await middleOpenedTab.waitForLoadState("domcontentloaded");
+	expect(new URL(middleOpenedTab.url()).searchParams.get("city[0][id]")).toBe(
+		"3174",
+	);
+	expect(page.url()).toBe(LIST_URL);
+	await middleOpenedTab.close();
 
 	// Now navigate the active webpage tab to a non-MagangHub page:
 	// clicking the preset must open a NEW tab and leave the non-MagangHub tab untouched.
@@ -386,6 +406,9 @@ test("renames, updates from active MagangHub tab, syncs live from storage, and d
 	await expect(popup.locator("[data-filter-status]")).toContainText(
 		"diperbarui",
 	);
+	// Keyboard focus moves cleanly to the card's open button after the
+	// "Perbarui dari tab ini" button unmounts.
+	await expect(firstCard.locator("[data-preset-open]")).toBeFocused();
 
 	// Delete Preset Pertama via inline confirmation (cancel restores focus, confirm moves focus cleanly).
 	const deleteTrigger = firstCard.getByRole("button", {

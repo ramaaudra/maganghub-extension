@@ -401,14 +401,14 @@ const controlClass =
 const sortSelectClass =
 	"min-w-0 max-w-full rounded-none border-0 border-b-2 border-transparent bg-transparent py-1 pl-0.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:border-b-ring focus-visible:text-foreground"; // impeccable-disable-line border-accent-on-rounded: --radius is 0rem system-wide (DESIGN.md "Sharp-Everywhere"), so there is no corner for this underline to clash with.
 
-/** Tab button classes — the underline IS the selected state, so the two tabs
+/** Tab button classes — the underline IS the selected state, so all three tabs
  *  share everything but that line and their text weight. */
 function tabClass(selected: boolean): string {
 	return cn(
 		// impeccable-disable-next-line border-accent-on-rounded: --radius is 0rem system-wide (DESIGN.md "Sharp-Everywhere"), so this 2px underline has no corner to clash with — it is a tab indicator, not a card edge.
 		// py-1.5 → 30px tall (was 26px at py-1, the smallest primary navigation
-		// target in the popup). The underline indicator is unmoved: -mb-px still
-		// pins it to the row's shared baseline with the sort select.
+		// target in the popup). The underline indicator stays pinned to the tab
+		// strip's baseline with -mb-px.
 		"rounded-none border-b-2 px-2 py-1.5 -mb-px text-xs transition-colors",
 		selected
 			? "border-primary font-medium text-foreground"
@@ -420,12 +420,14 @@ function tabClass(selected: boolean): string {
 <!--
   Header, rebuilt for readability. It used to stack five bands — name+refresh,
   tabs, health, search+sort, and a two-line coach paragraph — which pushed the
-  first Favorite past 200px and made the panel read as a form. Now: two control
-  rows (identity+action, then tabs+sort), one boxed search field, and any
-  advisory compressed to a single line. One rule closes the header: the
-  tabs+sort row is borderless (the selected tab's 2px underline is its only
-  indicator), and the boxed Cari field sits above the header's single border-b
-  (Cards line language — see DESIGN.md). Nothing was removed; the prose was.
+  first Favorite past 200px and made the panel read as a form. Now: the
+  identity+action row, a borderless 3-tab strip row (Aktif, Arsip, Filter),
+  and (on Aktif/Arsip) a compact borderless Urutkan/Tahap row plus one boxed
+  Cari field, with any advisory compressed to a single line. One rule closes
+  the header: both the 3-tab strip and the Urutkan/Tahap row stay borderless
+  (the selected tab's 2px underline is its only indicator), and the boxed Cari
+  field sits above the header's single border-b (Cards line language — see
+  DESIGN.md). Nothing was removed; the prose was.
 -->
 <header class="border-b px-4 pt-3 pb-2">
   <!-- `min-h-7` reserves the identity row's height so the *Segarkan semua*
@@ -477,7 +479,7 @@ function tabClass(selected: boolean): string {
        header chrome below it (Urutkan + Tahap + Cari favorit…). On Filter,
        Favorites-specific controls are omitted so saved searches stay focused. -->
   <div
-    class="mt-2 flex flex-wrap items-center gap-x-1 gap-y-0.5"
+    class="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5"
     role="tablist"
     aria-label="Navigasi SakuMagang"
   >

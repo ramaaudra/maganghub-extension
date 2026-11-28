@@ -53,6 +53,7 @@ import {
 	setStatusLamar,
 } from "@/lib/storage";
 import type { Favorite, StatusLamar } from "@/lib/types";
+import routeMarkSvgRaw from "@/public/icon/route.svg?raw";
 
 /**
  * Content script for MagangHub Lowongan pages.
@@ -380,10 +381,22 @@ const SAVE_FILTER_FEEDBACK_MS = 2000;
 
 /**
  * Canonical SakuMagang Route mark (`src/public/icon/route.svg`) scaled to 14px
- * inline so the injected button is unmistakably SakuMagang beside MagangHub's
- * own "Reset Filter" action (issue #24, ADR-0004/ADR-0009).
+ * inline from the raw SVG asset so `route.svg` stays the single source of truth
+ * and the injected button is unmistakably SakuMagang beside MagangHub's own
+ * "Reset Filter" action (issue #24, DESIGN.md, ADR-0004/ADR-0009).
  */
-const SAKU_ROUTE_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="14" height="14" fill="none" shape-rendering="geometricPrecision" aria-hidden="true" focusable="false"><rect width="100" height="100" fill="#f4f3ed"/><rect x="0.5" y="0.5" width="99" height="99" fill="none" stroke="#d5d9d5"/><path d="M24 24h33c12 0 20 6 20 13s-8 13-20 13H43c-12 0-20 6-20 13s8 13 20 13h33" stroke="#0069a8" stroke-width="9" stroke-linecap="round"/><rect x="15" y="15" width="18" height="18" fill="#0069a8"/><rect x="67" y="67" width="18" height="18" fill="#0069a8"/><rect x="22" y="22" width="4" height="4" fill="#f4f3ed"/><rect x="74" y="74" width="4" height="4" fill="#f4f3ed"/></svg>`;
+function prepareDecorativeRouteSvg(rawSvg: string): string {
+	return rawSvg
+		.replace(/<title>[\s\S]*?<\/title>\s*/i, "")
+		.replace(/<svg\b([^>]*)>/i, (_match, attrs: string) => {
+			const cleaned = attrs
+				.replace(/\s+(?:width|height|aria-hidden|focusable)="[^"]*"/gi, "")
+				.trim();
+			return `<svg ${cleaned} width="14" height="14" aria-hidden="true" focusable="false">`;
+		});
+}
+
+const SAKU_ROUTE_MARK_SVG = prepareDecorativeRouteSvg(routeMarkSvgRaw);
 
 interface SaveFilterController {
 	host: HTMLElement;
@@ -1392,9 +1405,10 @@ const STAGE_CARD_CSS = `
  * On-page "Simpan filter" button (issue #24).
  *
  * Compact inline button matching the baseline and height of MagangHub's
- * "Reset Filter" link in the active-filter chip row, styled with SakuMagang's
- * Field-Notebook paper/hairline palette + Route mark so it is unmistakably a
- * third-party extension control rather than an official Kemnaker button.
+ * "Reset Filter" link in the active-filter chip row. Uses MagangHub-native
+ * neutral slate tokens matching `STAGE_CARD_CSS` (respecting the ADR-0008
+ * surface boundary: Field-Notebook Paper/Blue stay inside the popup) while the
+ * canonical 14px SakuMagang Route mark icon provides unmistakable attribution.
  */
 const SAVE_FILTER_CSS = `
   :host {
@@ -1411,10 +1425,10 @@ const SAVE_FILTER_CSS = `
     gap: 6px;
     min-height: 26px;
     padding: 3px 9px 3px 6px;
-    border-radius: 4px;
-    border: 1px solid #d5d9d5;
-    background: #f4f3ed;
-    color: #1f2421;
+    border-radius: 6px;
+    border: 1px solid rgb(203, 213, 225);
+    background: rgb(255, 255, 255);
+    color: rgb(51, 65, 85);
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     font-size: 12px;
     font-weight: 500;
@@ -1442,37 +1456,32 @@ const SAVE_FILTER_CSS = `
   }
   @media (hover: hover) and (pointer: fine) {
     .mh-save-filter:hover {
-      border-color: #0069a8;
-      background: #ebeae2;
-      color: #005487;
+      border-color: rgb(148, 163, 184);
+      background: rgb(248, 250, 252);
+      color: rgb(15, 23, 41);
     }
     .mh-save-filter.is-saved:hover {
-      border-color: #0069a8;
-      background: #dfeef6;
-      color: #004b78;
+      border-color: rgb(148, 163, 184);
+      background: rgb(241, 245, 249);
+      color: rgb(15, 23, 41);
     }
-  }
-  .mh-save-filter:hover {
-    border-color: #0069a8;
-    background: #ebeae2;
-    color: #005487;
   }
   .mh-save-filter:active {
     transform: scale(0.98);
   }
   .mh-save-filter:focus-visible {
-    outline: 2px solid #0069a8;
+    outline: 2px solid rgb(100, 116, 139);
     outline-offset: 2px;
   }
   .mh-save-filter.is-saved {
-    border-color: rgba(0, 105, 168, 0.45);
-    background: #eaf3f8;
-    color: #005487;
+    border-color: rgb(148, 163, 184);
+    background: rgb(248, 250, 252);
+    color: rgb(15, 23, 41);
   }
   .mh-save-filter.is-feedback {
-    border-color: #0069a8;
-    background: #e1eff7;
-    color: #004b78;
+    border-color: rgb(100, 116, 139);
+    background: rgb(241, 245, 249);
+    color: rgb(15, 23, 41);
   }
   @media (prefers-reduced-motion: reduce) {
     .mh-save-filter {

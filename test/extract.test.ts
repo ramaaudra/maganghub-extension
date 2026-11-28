@@ -453,6 +453,43 @@ describe("findResetFilterAnchor", () => {
 		expect(findResetFilterAnchor(doc)).toBeNull();
 	});
 
+	it("skips Reset Filter buttons inside CSS-hidden containers in favor of the visible active-filter row", () => {
+		const container = document.createElement("div");
+		container.innerHTML = `
+			<style>
+				.hidden { display: none; }
+				.drawer-closed { display: none; }
+				.ghost-row { visibility: hidden; }
+			</style>
+			<div class="hidden">
+				<div class="flex flex-wrap items-center gap-2" data-hidden-tailwind>
+					<button type="button">Reset Filter</button>
+				</div>
+			</div>
+			<div class="drawer-closed">
+				<div class="flex flex-wrap items-center gap-2" data-hidden-css>
+					<button type="button">Reset Filter</button>
+				</div>
+			</div>
+			<div class="ghost-row">
+				<div class="flex flex-wrap items-center gap-2" data-hidden-visibility>
+					<button type="button">Reset Filter</button>
+				</div>
+			</div>
+			<div class="flex flex-wrap items-center gap-2 mb-4" data-visible-row>
+				<span>Jenjang: Sarjana</span>
+				<button type="button">Reset Filter</button>
+			</div>`;
+		document.body.append(container);
+		try {
+			const anchor = findResetFilterAnchor(document.body);
+			expect(anchor).not.toBeNull();
+			expect(anchor?.container.hasAttribute("data-visible-row")).toBe(true);
+		} finally {
+			container.remove();
+		}
+	});
+
 	it("returns null when Reset Filter is absent (unfiltered or keyword-only list)", () => {
 		const doc = buildPage(`
 			<div class="mh-container py-6">

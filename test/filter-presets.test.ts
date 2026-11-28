@@ -118,6 +118,64 @@ describe("filter preset URL recognition and normalization", () => {
 			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?education_level%5B0%5D%5Bid%5D=bachelor&education_level%5B0%5D%5Blabel%5D=Sarjana&province%5B0%5D%5Bid%5D=31&province%5B0%5D%5Blabel%5D=DKI+Jakarta",
 		);
 	});
+
+	it("strips tracking/analytics query parameters and rejects tracking-only URLs", () => {
+		expect(
+			normalizeLowonganFilterUrl(
+				"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?utm_source=ig&utm_medium=social&UTM_CAMPAIGN=promo&fbclid=abc123&gclid=xyz789&ref=share&page=1",
+			),
+		).toBeNull();
+
+		const withTracking = normalizeLowonganFilterUrl(
+			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=react&utm_source=ig&fbclid=abc&gclid=def&ref=wa",
+		);
+		const clean = normalizeLowonganFilterUrl(
+			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=react",
+		);
+		expect(withTracking).not.toBeNull();
+		expect(withTracking?.url).toBe(clean?.url);
+		expect(withTracking?.canonicalKey).toBe(clean?.canonicalKey);
+		expect(withTracking?.summary).toBe('"react"');
+	});
+
+	it("excludes default sort values while preserving non-default sorts", () => {
+		expect(
+			normalizeLowonganFilterUrl(
+				"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?sort=default&page=1",
+			),
+		).toBeNull();
+		expect(
+			normalizeLowonganFilterUrl(
+				"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?sort_by=PELUANG_TERBESAR&page=2",
+			),
+		).toBeNull();
+		expect(
+			normalizeLowonganFilterUrl(
+				"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?order_by=Default",
+			),
+		).toBeNull();
+
+		// Filtered URL with default sort strips default sort so canonical URL & summary stay clean.
+		const filteredWithDefaultSort = normalizeLowonganFilterUrl(
+			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=react&sort=peluang_terbesar",
+		);
+		const filteredClean = normalizeLowonganFilterUrl(
+			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=react",
+		);
+		expect(filteredWithDefaultSort?.url).toBe(filteredClean?.url);
+		expect(filteredWithDefaultSort?.summary).toBe('"react"');
+
+		// Non-default sorts remain valid and preserved.
+		const terbaru = normalizeLowonganFilterUrl(
+			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?sort=terbaru",
+		);
+		expect(terbaru?.summary).toBe("Urut: Terbaru");
+
+		const kuota = normalizeLowonganFilterUrl(
+			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?sort=kuota_terbanyak",
+		);
+		expect(kuota?.summary).toBe("Urut: Kuota terbanyak");
+	});
 });
 
 describe("Indonesian summary and default name extraction", () => {
