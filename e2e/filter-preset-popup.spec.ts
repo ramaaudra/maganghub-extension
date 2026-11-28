@@ -230,9 +230,16 @@ test("1-click quick access updates an active MagangHub tab in place and opens a 
 	await popup.bringToFront();
 
 	const tabCountBefore = context.pages().length;
-	await popup
-		.getByRole("button", { name: "Buka preset S1 Jaksel di MagangHub" })
-		.click();
+	// Clicking the reading body does not navigate accidentally; the explicit
+	// "Terapkan" button drives in-place navigation on a MagangHub tab.
+	await popup.locator("[data-preset-body]").first().click();
+	expect(page.url()).toBe(LIST_URL);
+
+	const applyButton = popup.getByRole("button", {
+		name: "Terapkan preset S1 Jaksel di MagangHub",
+	});
+	await expect(applyButton).toHaveText(/Terapkan/);
+	await applyButton.click();
 
 	await expect
 		.poll(() => new URL(page.url()).searchParams.get("city[0][id]"))
@@ -244,9 +251,9 @@ test("1-click quick access updates an active MagangHub tab in place and opens a 
 	// opens a NEW tab instead of replacing the current tab.
 	await popup.bringToFront();
 	const modifierNewPagePromise = context.waitForEvent("page");
-	await popup
-		.getByRole("button", { name: "Buka preset S1 Jaksel di MagangHub" })
-		.click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] });
+	await applyButton.click({
+		modifiers: [process.platform === "darwin" ? "Meta" : "Control"],
+	});
 	const modifierOpenedTab = await modifierNewPagePromise;
 	await modifierOpenedTab.waitForLoadState("domcontentloaded");
 	expect(new URL(modifierOpenedTab.url()).searchParams.get("city[0][id]")).toBe(
@@ -254,15 +261,13 @@ test("1-click quick access updates an active MagangHub tab in place and opens a 
 	);
 	await modifierOpenedTab.close();
 
-	// Middle-click (auxclick) on a saved preset card while the active tab is
-	// MagangHub opens a NEW tab without navigating the active MagangHub tab.
+	// Middle-click (auxclick) on the explicit apply button while the active tab
+	// is MagangHub opens a NEW tab without navigating the active MagangHub tab.
 	await page.bringToFront();
 	await page.goto(LIST_URL);
 	await popup.bringToFront();
 	const middleNewPagePromise = context.waitForEvent("page");
-	await popup
-		.getByRole("button", { name: "Buka preset S1 Jaksel di MagangHub" })
-		.click({ button: "middle" });
+	await applyButton.click({ button: "middle" });
 	const middleOpenedTab = await middleNewPagePromise;
 	await middleOpenedTab.waitForLoadState("domcontentloaded");
 	expect(new URL(middleOpenedTab.url()).searchParams.get("city[0][id]")).toBe(
@@ -272,16 +277,20 @@ test("1-click quick access updates an active MagangHub tab in place and opens a 
 	await middleOpenedTab.close();
 
 	// Now navigate the active webpage tab to a non-MagangHub page:
-	// clicking the preset must open a NEW tab and leave the non-MagangHub tab untouched.
+	// the explicit button switches to "Buka filter" and opens a NEW tab,
+	// leaving the non-MagangHub tab untouched.
 	await page.bringToFront();
 	await page.goto("about:blank");
 	await popup.bringToFront();
 	await expect(popup.locator("[data-filter-guidance]")).toBeVisible();
 
+	const openButton = popup.getByRole("button", {
+		name: "Buka filter S1 Jaksel di MagangHub",
+	});
+	await expect(openButton).toHaveText(/Buka filter/);
+
 	const newPagePromise = context.waitForEvent("page");
-	await popup
-		.getByRole("button", { name: "Buka preset S1 Jaksel di MagangHub" })
-		.click();
+	await openButton.click();
 	const openedTab = await newPagePromise;
 	await openedTab.waitForLoadState("domcontentloaded");
 	expect(new URL(openedTab.url()).origin).toBe(
@@ -328,6 +337,7 @@ test("renames, updates from active MagangHub tab, syncs live from storage, and d
 		const existing = (await api.storage.local.get("ui:filterPresets:v1"))[
 			"ui:filterPresets:v1"
 		] as unknown[];
+		const newerIso = new Date(Date.now() + 60_000).toISOString();
 		await api.storage.local.set({
 			"ui:filterPresets:v1": [
 				{
@@ -335,8 +345,8 @@ test("renames, updates from active MagangHub tab, syncs live from storage, and d
 					name: "Preset Kedua",
 					url,
 					summary: '"frontend"',
-					createdAt: "2026-11-28T09:00:00.000Z",
-					updatedAt: "2026-11-28T09:00:00.000Z",
+					createdAt: newerIso,
+					updatedAt: newerIso,
 				},
 				...existing,
 			],
@@ -438,7 +448,7 @@ test("renames, updates from active MagangHub tab, syncs live from storage, and d
 	);
 	await expect(
 		popup.getByRole("button", {
-			name: "Buka preset Frontend Khusus di MagangHub",
+			name: "Terapkan preset Frontend Khusus di MagangHub",
 		}),
 	).toBeFocused();
 	await expect(popup.locator("[data-filter-status]")).toContainText("dihapus");

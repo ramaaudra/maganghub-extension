@@ -1,5 +1,9 @@
 <script lang="ts">
-import { Delete02Icon } from "@hugeicons/core-free-icons";
+import {
+	ArrowRight01Icon,
+	ArrowUpRight01Icon,
+	Delete02Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/svelte";
 import { tick } from "svelte";
 import { Badge } from "@/lib/components/ui/badge";
@@ -12,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 let {
 	preset,
+	isMagangHubTab = false,
 	isActiveTab = false,
 	canUpdateFromTab = false,
 	onOpen,
@@ -20,6 +25,7 @@ let {
 	onDelete,
 }: {
 	preset: SavedFilterPreset;
+	isMagangHubTab?: boolean;
 	isActiveTab?: boolean;
 	canUpdateFromTab?: boolean;
 	onOpen: (preset: SavedFilterPreset, event: MouseEvent) => void;
@@ -147,8 +153,23 @@ async function confirmDeletePreset(): Promise<void> {
 	}
 }
 
+const openLabel = $derived(isMagangHubTab ? "Terapkan" : "Buka filter");
+const openAriaLabel = $derived(
+	isMagangHubTab
+		? `Terapkan preset ${preset.name} di MagangHub`
+		: `Buka filter ${preset.name} di MagangHub`,
+);
+const openTitle = $derived(
+	isMagangHubTab
+		? "Terapkan filter di tab MagangHub ini (Ctrl/Cmd+klik untuk tab baru)"
+		: "Buka filter di tab baru MagangHub",
+);
+
 const actionClass =
 	"inline-flex min-h-7 min-w-0 max-w-full items-center justify-center gap-1 rounded-none border border-border bg-transparent px-2 py-1 text-center text-xs font-medium leading-tight text-foreground transition-colors hover:bg-muted outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring";
+
+const openActionClass =
+	"inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center justify-center gap-1 rounded-none border border-primary/50 bg-transparent px-2 py-1 text-center text-xs font-medium leading-tight text-primary transition-colors hover:bg-primary/10 outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring";
 
 const dangerActionClass =
 	"inline-flex min-h-7 min-w-0 max-w-full items-center justify-center gap-1 rounded-none border border-destructive/40 bg-destructive/10 px-2 py-1 text-center text-xs font-medium leading-tight text-destructive transition-colors hover:bg-destructive/20 outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring";
@@ -164,20 +185,7 @@ const dangerActionClass =
 	data-preset-id={preset.id}
 	data-preset-active={isActiveTab ? "true" : "false"}
 >
-	<button
-		type="button"
-		class="w-full cursor-pointer rounded-none px-3.5 py-2.5 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-		aria-label={`Buka preset ${preset.name} di MagangHub`}
-		bind:this={openButton}
-		data-preset-open
-		onclick={(event) => onOpen(preset, event)}
-		onauxclick={(event) => {
-			if (event.button === 1) {
-				event.preventDefault();
-				onOpen(preset, event);
-			}
-		}}
-	>
+	<div class="px-3.5 py-2.5" data-preset-body>
 		<div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
 			<span
 				class="min-w-0 flex-1 break-words text-sm font-medium leading-snug text-foreground"
@@ -198,7 +206,7 @@ const dangerActionClass =
 		>
 			{preset.summary}
 		</p>
-	</button>
+	</div>
 
 	<div
 		class="border-t border-border/70 px-3.5 py-2"
@@ -287,6 +295,29 @@ const dangerActionClass =
 			</div>
 		{:else}
 			<div class="flex flex-wrap items-center gap-1.5">
+				<button
+					type="button"
+					class={openActionClass}
+					bind:this={openButton}
+					onclick={(event) => onOpen(preset, event)}
+					onauxclick={(event) => {
+						if (event.button === 1) {
+							event.preventDefault();
+							onOpen(preset, event);
+						}
+					}}
+					aria-label={openAriaLabel}
+					title={openTitle}
+					data-preset-open
+				>
+					{openLabel}
+					<HugeiconsIcon
+						icon={isMagangHubTab ? ArrowRight01Icon : ArrowUpRight01Icon}
+						strokeWidth={2}
+						class="size-3.5 shrink-0"
+						aria-hidden="true"
+					/>
+				</button>
 				<button
 					type="button"
 					class={actionClass}

@@ -36,6 +36,8 @@ let saveNameInput = $state<HTMLInputElement | null>(null);
 let statusMessage = $state("");
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
+const isMagangHubTab = $derived(isMagangHubUrl(activeTab?.url));
+
 const activeFilter = $derived<NormalizedLowonganFilter | null>(
 	activeTab?.url ? normalizeLowonganFilterUrl(activeTab.url) : null,
 );
@@ -363,6 +365,7 @@ const outlineButtonClass =
 			{#each presets as preset (preset.id)}
 				<FilterPresetCard
 					{preset}
+					{isMagangHubTab}
 					isActiveTab={matchingPreset?.id === preset.id}
 					canUpdateFromTab={activeFilter !== null && !matchingPreset}
 					onOpen={handleOpenPreset}
