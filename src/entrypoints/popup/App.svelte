@@ -31,7 +31,13 @@ import {
 } from "@/lib/group";
 import { type HealthStatus, readHealth } from "@/lib/health";
 import { type ExportFile, exportFavorites, importFavorites } from "@/lib/io";
-import { shouldRefreshPopupForStorageKey } from "@/lib/popup-state";
+import {
+	defaultSortKeyForTab,
+	parseSortKey,
+	persistSortKey,
+	readPersistedSortKey,
+	shouldRefreshPopupForStorageKey,
+} from "@/lib/popup-state";
 import type { RefreshRequest, RefreshResponse } from "@/lib/refresh";
 import { STAGE_LABEL } from "@/lib/stage";
 import { listFavorites } from "@/lib/storage";
@@ -105,9 +111,7 @@ $effect(() => {
 		// always opens on the Aktif tab (ADR-0010), so read that tab's key;
 		// loading stays true until refresh() lands, so the select swaps to the
 		// stored key while the skeleton still shows.
-		const stored = await browser.storage.session.get(sortStorageKey("aktif"));
-		const key = stored[sortStorageKey("aktif")] as SortKey | undefined;
-		if (key) sortKey = key;
+		sortKey = await readPersistedSortKey("aktif");
 		void refresh(true);
 	})();
 	browser.storage.onChanged.addListener(onChanged);
@@ -177,18 +181,11 @@ const STAGE_FILTER_OPTIONS: ReadonlyArray<
 // switching tabs restores that tab's own choice instead of clobbering it. The
 // query and Tahap filter are deliberately NOT persisted: a fresh popup should
 // open on the full, unfiltered list.
-function sortStorageKey(tab: "aktif" | "arsip"): string {
-	return `ui:sortKey:${tab}`;
-}
-
-function persistSortKey(tab: "aktif" | "arsip", key: SortKey): void {
-	void browser.storage.session.set({ [sortStorageKey(tab)]: key });
-}
-
 function onSortChange(event: Event): void {
-	sortKey = (event.currentTarget as HTMLSelectElement).value as SortKey;
+	const raw = (event.currentTarget as HTMLSelectElement).value;
 	if (tab === "aktif" || tab === "arsip") {
-		persistSortKey(tab, sortKey);
+		sortKey = parseSortKey(raw, tab);
+		void persistSortKey(tab, sortKey);
 	}
 }
 
@@ -229,15 +226,7 @@ const refreshDisabled = $derived(refreshingAll || activeFavorites.length === 0);
 async function selectTab(next: PopupTab): Promise<void> {
 	tab = next;
 	if (next === "filter") return;
-	const stored = await browser.storage.session.get(sortStorageKey(next));
-	const key = stored[sortStorageKey(next)] as SortKey | undefined;
-	if (key) {
-		// Guard: archivedAt is only a valid sort inside the Arsip tab (we only
-		// ever write it there, so this is belt-and-suspenders).
-		sortKey = key === "archivedAt" && next === "aktif" ? "savedAt" : key;
-	} else {
-		sortKey = next === "arsip" ? "archivedAt" : "savedAt";
-	}
+	sortKey = await readPersistedSortKey(next);
 }
 
 /** ARIA APG tab keyboard model: Left/Right cycle through all three tabs,
@@ -317,7 +306,7 @@ const noMatches = $derived(tabFavorites.length > 0 && visible.length === 0);
  *  moves off the tab's baseline default, so a non-default order is visible at
  *  a glance. Baseline: Aktif = savedAt, Arsip = archivedAt. */
 const sortIsCustom = $derived(
-	sortKey !== (tab === "arsip" ? "archivedAt" : "savedAt"),
+	tab !== "filter" && sortKey !== defaultSortKeyForTab(tab),
 );
 
 /** The current tab is empty (regardless of query). Distinct from `noMatches`

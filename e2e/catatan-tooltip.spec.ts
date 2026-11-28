@@ -46,7 +46,7 @@ test("a filled star with a Catatan shows the note in its title", async ({
 	const card = await openCard(popup, FIRST_UUID);
 	await card.getByPlaceholder("Kenapa lowongan ini?").fill(NOTE);
 	await card.getByPlaceholder("Kenapa lowongan ini?").blur();
-	await expect(card.getByText("Tersimpan")).toBeVisible();
+	await expect(card.locator('[data-catatan-status="saved"]')).toBeVisible();
 
 	// Storage sync paints the composed title onto the list star.
 	// `data-star-title` mirrors `button.title` (closed shadow; e2e can't pierce).
@@ -121,7 +121,7 @@ test("the detail toggle composes Catatan into its title too", async ({
 	const card = await openCard(popup, FIRST_UUID);
 	await card.getByPlaceholder("Kenapa lowongan ini?").fill(NOTE);
 	await card.getByPlaceholder("Kenapa lowongan ini?").blur();
-	await expect(card.getByText("Tersimpan")).toBeVisible();
+	await expect(card.locator('[data-catatan-status="saved"]')).toBeVisible();
 	await popup.close();
 
 	await page.goto(DETAIL_URL);

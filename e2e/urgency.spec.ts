@@ -17,8 +17,8 @@ import {
  * now guard that it stays removed, because "add a ring to the star" is exactly
  * the change that would quietly reintroduce the defect.
  *
- * `src/lib/urgency.ts` still exists and `test/urgency.test.ts` still covers its
- * band math — it is simply no longer wired to the star.
+ * The unused `src/lib/urgency.ts` helper was removed in issue #42; these tests
+ * remain as the regression guard ensuring the star stays single-ring.
  */
 
 test("list cards carry no urgency band on the star", async ({ page }) => {

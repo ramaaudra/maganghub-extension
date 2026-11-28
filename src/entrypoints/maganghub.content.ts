@@ -44,13 +44,10 @@ import {
 import { STAGE_SELECT_OPTIONS } from "@/lib/stage";
 import { composeStarTitle } from "@/lib/star-title";
 import {
-	createFavorite,
 	FAVORITE_KEY_PREFIX,
 	getFavorite,
-	isFavorited,
-	removeFavorite,
-	setFavorite,
 	setStatusLamar,
+	toggleFavorite,
 } from "@/lib/storage";
 import type { Favorite, StatusLamar } from "@/lib/types";
 import routeMarkSvgRaw from "@/public/icon/route.svg?raw";
@@ -768,30 +765,25 @@ function attachDetailToggle(
 		event.preventDefault();
 		event.stopPropagation();
 		state.interacted = true;
-		const currentlyFavorited = await isFavorited(uuid);
-		if (currentlyFavorited) {
-			await removeFavorite(uuid);
-			setFilled(host, button, false, DETAIL_LABELS);
-			playFavoriteToggleMotion(button, false);
-		} else {
-			const favorite = createFavorite({
-				uuid,
-				// The detail page itself is the canonical reference URL.
-				detailUrl: location.pathname,
-				// Two scopes: identity comes from the header block, the numbers from
-				// the sidebar's info rows. See `extractDetailSnapshot`.
-				savedSnapshot: extractDetailSnapshot(
-					findDetailHeader(document.body),
-					document,
-				),
-			});
-			// re-read in case of a race, then persist only if still not favorited
-			if (!(await isFavorited(uuid))) {
-				await setFavorite(favorite);
-				setFilled(host, button, true, DETAIL_LABELS);
-				playFavoriteToggleMotion(button, true);
-			}
-		}
+		const result = await toggleFavorite({
+			uuid,
+			// The detail page itself is the canonical reference URL.
+			detailUrl: location.pathname,
+			// Two scopes: identity comes from the header block, the numbers from
+			// the sidebar's info rows. See `extractDetailSnapshot`.
+			savedSnapshot: extractDetailSnapshot(
+				findDetailHeader(document.body),
+				document,
+			),
+		});
+		setFilled(
+			host,
+			button,
+			result.favorited,
+			DETAIL_LABELS,
+			result.favorite?.catatan,
+		);
+		playFavoriteToggleMotion(button, result.favorited);
 	});
 }
 
@@ -874,7 +866,7 @@ function injectStageCard(uuid: string): void {
 
 	const state: StarState = { interacted: false };
 	const apply = (favorite: Favorite | undefined) =>
-		reflectStageCard(host, select, favorite);
+		reflectStageCard(host, card, select, favorite);
 	void reflectState(uuid, apply, state);
 	registerUpdater(uuid, apply, host);
 	attachStageSelect(uuid, select, state);
@@ -884,8 +876,35 @@ function injectStageCard(uuid: string): void {
 const STAGE_CARD_TITLE = "Lamaranku · catatan pribadi";
 const STAGE_CARD_SUBTITLE = "Bukan fitur MagangHub — disimpan di browser kamu.";
 
+const stageCardMotion = new WeakMap<HTMLElement, Animation>();
+
+function playStageCardEntrance(card: HTMLElement): void {
+	stageCardMotion.get(card)?.cancel();
+	if (typeof card.animate !== "function") return;
+	const reducedMotion = window.matchMedia(
+		"(prefers-reduced-motion: reduce)",
+	).matches;
+	const animation = reducedMotion
+		? card.animate([{ opacity: 0 }, { opacity: 1 }], {
+				duration: 160,
+				easing: "ease",
+			})
+		: card.animate(
+				[
+					{ opacity: 0, transform: "translateY(4px)" },
+					{ opacity: 1, transform: "translateY(0)" },
+				],
+				{
+					duration: 240,
+					easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+				},
+			);
+	stageCardMotion.set(card, animation);
+}
+
 function reflectStageCard(
 	host: HTMLElement,
+	card: HTMLElement,
 	select: HTMLSelectElement,
 	favorite: Favorite | undefined,
 ): void {
@@ -897,16 +916,12 @@ function reflectStageCard(
 		// e2e `toBeHidden` and AT never wait on an exit sequence.
 		host.hidden = false;
 		if (!wasVisible) {
-			// Class drives `:host(.is-entering) .mh-stage-card` inside the closed
-			// shadow — animationend does not cross that boundary, so we leave the
-			// class on; the next hide/show cycle restarts it cleanly.
-			host.classList.remove("is-entering");
-			void host.offsetWidth;
-			host.classList.add("is-entering");
+			playStageCardEntrance(card);
 		}
 	} else {
+		stageCardMotion.get(card)?.cancel();
+		stageCardMotion.delete(card);
 		host.hidden = true;
-		host.classList.remove("is-entering");
 	}
 	// "" = no stage. Only rewrite the select when a Favorite is present; when
 	// hidden the value is irrelevant and rewriting would thrash focus.
@@ -925,23 +940,15 @@ function attachStageSelect(
 		const stage =
 			select.value === "" ? undefined : (select.value as StatusLamar);
 
-		// A stage never exists without a Favorite. Picking one on an unsaved
-		// Lowongan saves it first (issue #20 AC), then sets the stage.
-		if (!(await isFavorited(uuid))) {
-			const favorite = createFavorite({
-				uuid,
-				detailUrl: location.pathname,
-				savedSnapshot: extractDetailSnapshot(
-					findDetailHeader(document.body),
-					document,
-				),
-			});
-			favorite.statusLamar = stage;
-			await setFavorite(favorite);
-			return;
-		}
-
-		await setStatusLamar(uuid, stage);
+		// A stage never exists without a Favorite. Passing createIfMissing lets
+		// the serialized writer atomically save an unsaved Lowongan with the stage.
+		await setStatusLamar(uuid, stage, {
+			detailUrl: location.pathname,
+			savedSnapshot: extractDetailSnapshot(
+				findDetailHeader(document.body),
+				document,
+			),
+		});
 	});
 }
 
@@ -1111,24 +1118,19 @@ function attachStarToggle(
 		event.stopPropagation();
 		event.preventDefault();
 		state.interacted = true;
-		const currentlyFavorited = await isFavorited(uuid);
-		if (currentlyFavorited) {
-			await removeFavorite(uuid);
-			setFilled(host, button, false);
-			playFavoriteToggleMotion(button, false);
-		} else {
-			const favorite = createFavorite({
-				uuid,
-				detailUrl: extractDetailUrl(anchor),
-				savedSnapshot: extractSnapshot(card),
-			});
-			// re-read in case of a race, then persist only if still not favorited
-			if (!(await isFavorited(uuid))) {
-				await setFavorite(favorite);
-				setFilled(host, button, true);
-				playFavoriteToggleMotion(button, true);
-			}
-		}
+		const result = await toggleFavorite({
+			uuid,
+			detailUrl: extractDetailUrl(anchor),
+			savedSnapshot: extractSnapshot(card),
+		});
+		setFilled(
+			host,
+			button,
+			result.favorited,
+			STAR_LABELS,
+			result.favorite?.catatan,
+		);
+		playFavoriteToggleMotion(button, result.favorited);
 	});
 }
 
@@ -1314,24 +1316,7 @@ const STAGE_CARD_CSS = `
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   :host([hidden]) { display: none; }
-  /* Save → card appears: short rise so the causal link is visible. */
-  :host(.is-entering) .mh-stage-card {
-    animation: mh-stage-enter 240ms cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  @keyframes mh-stage-enter {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes mh-stage-enter-fade {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-  /* PRM keeps opacity feedback; drops the translate. */
-  @media (prefers-reduced-motion: reduce) {
-    :host(.is-entering) .mh-stage-card {
-      animation: mh-stage-enter-fade 160ms ease;
-    }
-  }
+  /* Entrance motion is driven by WAAPI in playStageCardEntrance — no keyframes. */
   .mh-stage-card {
     display: flex;
     flex-direction: column;

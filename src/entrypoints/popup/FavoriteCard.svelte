@@ -14,12 +14,17 @@ import { Badge } from "@/lib/components/ui/badge";
 import {
 	archiveFavorite,
 	removeFavorite,
+	setCatatan,
+	setStatusLamar,
 	unarchiveFavorite,
 } from "@/lib/storage";
 import { resolveDetailUrl } from "@/lib/refresh";
 import { favoriteSeats, seatLine, seatPressure } from "@/lib/seats";
-import { STAGE_LABEL, STAGE_SELECT_OPTIONS } from "@/lib/stage";
-import { setCatatan, setStatusLamar } from "@/lib/storage";
+import {
+	isActiveStage as isInProgressStage,
+	STAGE_LABEL,
+	STAGE_SELECT_OPTIONS,
+} from "@/lib/stage";
 import { terakhirDicek } from "@/lib/time";
 import { titleCase } from "@/lib/titlecase";
 import type { Favorite, StatusKuota, StatusLamar } from "@/lib/types";
@@ -58,12 +63,16 @@ let expanded = $state(false);
  *  whenever the underlying record changes (e.g. from a cross-tab sync).
  *  $effect.pre (not $state's initializer) so it re-syncs on every change to
  *  `favorite`, not just the first render. */
+const CATATAN_AUTOSAVE_MS = 300;
 let catatanDraft = $state("");
 let savedFlash = $state(false);
 let saveFlashTimer: ReturnType<typeof setTimeout> | undefined;
+let catatanSaveTimer: ReturnType<typeof setTimeout> | undefined;
 /** True while the textarea holds focus — the draft is then the user's, and no
  *  incoming record may overwrite it. See the reseed effect below. */
 let catatanFocused = $state(false);
+let catatanWritesInFlight = 0;
+let lastDispatchedCatatan: string | null = null;
 /** One-shot flash when live seats/status land after a refresh the user ran. */
 let signalFlash = $state(false);
 let signalFlashTimer: ReturnType<typeof setTimeout> | undefined;
@@ -72,19 +81,47 @@ let lastLiveKey: string | undefined;
 let wasRefreshing = false;
 
 $effect.pre(() => {
-	// Never reseed while the user is typing. `setCatatan` writes to
-	// chrome.storage, which fires storage.onChanged, which re-reads the list and
-	// hands this component a new `favorite` — so a save mid-edit would otherwise
-	// bounce the textarea back to the value that was just persisted and discard
-	// anything typed since. Reading `favorite.catatan` unconditionally keeps this
-	// effect subscribed to it, so the reseed still lands on the next change once
-	// focus is released.
+	// Never reseed while the user is typing or while a save from this card is
+	// still in flight. Reading `favorite.catatan` unconditionally keeps this
+	// effect subscribed so cross-tab changes still land once idle.
 	const incoming = favorite.catatan;
-	if (catatanFocused) return;
+	if (catatanFocused || catatanWritesInFlight > 0) return;
 	catatanDraft = incoming;
+	lastDispatchedCatatan = null;
 });
 
 const catatanDirty = $derived(catatanDraft !== favorite.catatan);
+
+function scheduleCatatanSave(): void {
+	clearTimeout(catatanSaveTimer);
+	if (catatanDraft === favorite.catatan && lastDispatchedCatatan === null) {
+		catatanSaveTimer = undefined;
+		return;
+	}
+	catatanSaveTimer = setTimeout(() => {
+		catatanSaveTimer = undefined;
+		void saveCatatan();
+	}, CATATAN_AUTOSAVE_MS);
+}
+
+$effect(() => {
+	const flushOnTeardown = () => {
+		void saveCatatan();
+	};
+	const onVisibilityChange = () => {
+		if (document.visibilityState === "hidden") {
+			void saveCatatan();
+		}
+	};
+	window.addEventListener("pagehide", flushOnTeardown);
+	window.addEventListener("blur", flushOnTeardown);
+	document.addEventListener("visibilitychange", onVisibilityChange);
+	return () => {
+		window.removeEventListener("pagehide", flushOnTeardown);
+		window.removeEventListener("blur", flushOnTeardown);
+		document.removeEventListener("visibilitychange", onVisibilityChange);
+	};
+});
 
 function liveFingerprint(fav: Favorite): string {
 	const l = fav.liveStatus;
@@ -119,13 +156,29 @@ $effect(() => {
 });
 
 async function saveCatatan(): Promise<void> {
-	if (catatanDraft === favorite.catatan) return;
-	await setCatatan(favorite.uuid, catatanDraft);
-	savedFlash = true;
-	clearTimeout(saveFlashTimer);
-	saveFlashTimer = setTimeout(() => {
-		savedFlash = false;
-	}, 1500);
+	clearTimeout(catatanSaveTimer);
+	catatanSaveTimer = undefined;
+	const draft = catatanDraft;
+	if (draft === favorite.catatan && lastDispatchedCatatan === null) return;
+	if (draft === lastDispatchedCatatan) return;
+	const uuid = favorite.uuid;
+	lastDispatchedCatatan = draft;
+	catatanWritesInFlight += 1;
+	try {
+		await setCatatan(uuid, draft);
+		if (catatanDraft === draft) {
+			savedFlash = true;
+			clearTimeout(saveFlashTimer);
+			saveFlashTimer = setTimeout(() => {
+				savedFlash = false;
+			}, 1500);
+		}
+	} finally {
+		catatanWritesInFlight -= 1;
+		if (catatanWritesInFlight === 0 && catatanDraft === draft) {
+			lastDispatchedCatatan = null;
+		}
+	}
 }
 
 async function onStatusLamarChange(event: Event): Promise<void> {
@@ -250,18 +303,7 @@ const STAGE_CLASS: Record<StatusLamar, string> = {
 	ditolak: "text-rose-600",
 };
 
-/**
- * The "still in progress" stages (D9's active block). The card's subtle brand
- * tint singles these out — the ones a user is still acting on. Terminal stages
- * (Diterima/Ditolak) carry no card tint: their coloured chip is the signal, and
- * a brand-primary border under a "Ditolak" chip would read as encouragement.
- */
-const ACTIVE_STAGES: ReadonlySet<StatusLamar> = new Set([
-	"dilamar",
-	"interview",
-]);
-
-const isActiveStage = $derived(!!stage && ACTIVE_STAGES.has(stage));
+const isActiveStage = $derived(isInProgressStage(stage));
 
 /** Accessible name for the disclosure — the title alone is ambiguous when a
  *  screen reader lands on N of these in a row. */
@@ -269,16 +311,11 @@ const toggleLabel = $derived(
 	expanded ? `Tutup detail ${displayTitle}` : `Buka detail ${displayTitle}`,
 );
 
-// Safety net: if the popup closes while the textarea still has unsaved
-// edits (blur didn't fire — e.g. user clicked the extension icon away),
-// flush the draft on unmount. chrome.storage.local.set is browser-process
-// backed, so the write completes even after the popup page unloads.
 onDestroy(() => {
 	clearTimeout(saveFlashTimer);
 	clearTimeout(signalFlashTimer);
-	if (catatanDraft !== favorite.catatan) {
-		void setCatatan(favorite.uuid, catatanDraft);
-	}
+	clearTimeout(catatanSaveTimer);
+	void saveCatatan();
 });
 
 /** Shared action-button classes — one vocabulary for every control in the
@@ -329,12 +366,11 @@ const dangerActionClass =
         data-favorite-title
       >{displayTitle}</p>
       {#if stage}
-        <!-- title (not aria-label "Status Lamar:…") so e2e getByLabel('Status Lamar')
-             still uniquely targets the select control. No enter animation on mount —
-             a full list of chip-ins would choreograph every popup open. -->
         <Badge
           class={cn('mt-px shrink-0', STAGE_CLASS[stage])}
+          aria-label="Status Lamar: {STAGE_LABEL[stage]}"
           title="Status Lamar: {STAGE_LABEL[stage]}"
+          data-stage-badge={stage}
         >
           <span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
           {STAGE_LABEL[stage]}
@@ -463,17 +499,17 @@ const dangerActionClass =
           placeholder="Kenapa lowongan ini?"
           rows={2}
           bind:value={catatanDraft}
+          oninput={scheduleCatatanSave}
           onfocus={() => (catatanFocused = true)}
           onblur={() => {
             catatanFocused = false;
             void saveCatatan();
           }}
         ></textarea>
-        {#if savedFlash}
+        {#if savedFlash && !catatanDirty}
           <p class="text-xs text-muted-foreground" role="status" data-catatan-status="saved">Tersimpan</p>
         {:else if catatanDirty}
-          <!-- Wording avoids substring "Tersimpan" so e2e getByText('Tersimpan') stays unique. -->
-          <p class="text-xs text-muted-foreground" role="status" data-catatan-status="dirty">Lepas fokus untuk menyimpan</p>
+          <p class="text-xs text-muted-foreground" role="status" data-catatan-status="dirty">Menyimpan otomatis…</p>
         {/if}
       </div>
 

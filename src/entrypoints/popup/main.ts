@@ -1,4 +1,4 @@
-import { mount } from "svelte";
+import { mount, unmount } from "svelte";
 import App from "./App.svelte";
 import "./app.css";
 
@@ -9,6 +9,13 @@ if (!(target instanceof HTMLElement)) {
 
 const app = mount(App, {
 	target,
+});
+
+let unmounted = false;
+window.addEventListener("pagehide", () => {
+	if (unmounted) return;
+	unmounted = true;
+	void unmount(app);
 });
 
 export default app;

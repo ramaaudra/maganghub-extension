@@ -55,10 +55,6 @@ export type OffscreenRequest = {
 	type: "fetchAndParse";
 	uuid: string;
 	url: string;
-	/** E2E test seam: if present, the offscreen parses this body instead of
-	 *  fetching `url`. Production never sets it. */
-	testBody?: string;
-	testStatus?: number;
 };
 
 export type OffscreenResponse =

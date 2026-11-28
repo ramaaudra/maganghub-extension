@@ -4,8 +4,10 @@ import type { FavoriteV1 } from "@/lib/migrations";
 import {
 	archiveFavorite,
 	createFavorite,
+	executeFavoriteMutation,
 	FAVORITE_KEY_PREFIX,
 	getFavorite,
+	isFavoriteMutationRequest,
 	isFavorited,
 	listFavorites,
 	removeFavorite,
@@ -13,6 +15,7 @@ import {
 	setFavorite,
 	setLiveStatus,
 	setStatusLamar,
+	toggleFavorite,
 	unarchiveFavorite,
 } from "@/lib/storage";
 import type { Favorite, LiveStatus } from "@/lib/types";
@@ -366,5 +369,100 @@ describe("archive / unarchive", () => {
 		expect(
 			await getFavorite("11111111-1111-4111-8111-111111111111"),
 		).toBeUndefined();
+	});
+});
+
+describe("serialized Favorite mutations (#35)", () => {
+	beforeEach(() => {
+		fakeBrowser.reset();
+	});
+
+	it("serializes concurrent toggleFavorite calls for the same UUID", async () => {
+		const uuid = "d4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4";
+		const input = {
+			uuid,
+			detailUrl: `/magang-nasional/lowongan/magang-d-${uuid}`,
+			savedSnapshot: {
+				title: "Magang D",
+				organizer: "PT Contoh",
+				location: "Jakarta",
+				capturedAt: "2026-01-01T00:00:00Z",
+			},
+		};
+
+		// Two simultaneous toggles: first saves, second removes — no lost toggle.
+		const [first, second] = await Promise.all([
+			toggleFavorite(input),
+			toggleFavorite(input),
+		]);
+		expect(first.favorited).toBe(true);
+		expect(second.favorited).toBe(false);
+		expect(await isFavorited(uuid)).toBe(false);
+
+		// Three simultaneous toggles: save → remove → save.
+		const [t1, t2, t3] = await Promise.all([
+			toggleFavorite(input),
+			toggleFavorite(input),
+			toggleFavorite(input),
+		]);
+		expect([t1.favorited, t2.favorited, t3.favorited]).toEqual([
+			true,
+			false,
+			true,
+		]);
+		expect(await isFavorited(uuid)).toBe(true);
+	});
+
+	it("preserves both Catatan and Status Lamar under concurrent updates for the same UUID", async () => {
+		const fav = makeFavorite(
+			"e5e5e5e5-e5e5-4e5e-8e5e-e5e5e5e5e5e5",
+			"2026-01-01T00:00:00Z",
+			"Magang E",
+		);
+		await setFavorite(fav);
+
+		await Promise.all([
+			setCatatan(fav.uuid, "catatan penting"),
+			setStatusLamar(fav.uuid, "interview"),
+			archiveFavorite(fav.uuid, "2026-02-01T00:00:00Z"),
+		]);
+
+		const stored = await getFavorite(fav.uuid);
+		expect(stored?.catatan).toBe("catatan penting");
+		expect(stored?.statusLamar).toBe("interview");
+		expect(stored?.archivedAt).toBe("2026-02-01T00:00:00Z");
+	});
+
+	it("setStatusLamar with createIfMissing atomically creates an unsaved Favorite with its stage", async () => {
+		const uuid = "f6f6f6f6-f6f6-4f6f-8f6f-f6f6f6f6f6f6";
+		await setStatusLamar(uuid, "dilamar", {
+			detailUrl: `/magang-nasional/lowongan/magang-f-${uuid}`,
+			savedSnapshot: {
+				title: "Magang F",
+				organizer: "PT Contoh",
+				location: "Bandung",
+				capturedAt: "2026-01-01T00:00:00Z",
+			},
+		});
+
+		const stored = await getFavorite(uuid);
+		expect(stored?.statusLamar).toBe("dilamar");
+		expect(stored?.savedSnapshot.title).toBe("Magang F");
+	});
+
+	it("recognizes and executes FavoriteMutationRequest via background handler helper", async () => {
+		const req = {
+			type: "favorites:setCatatan" as const,
+			uuid: "12121212-1212-4121-8121-121212121212",
+			catatan: "via handler",
+		};
+		expect(isFavoriteMutationRequest(req)).toBe(true);
+		expect(isFavoriteMutationRequest({ type: "refresh" })).toBe(false);
+
+		await setFavorite(
+			makeFavorite(req.uuid, "2026-01-01T00:00:00Z", "Magang Handler"),
+		);
+		await executeFavoriteMutation(req);
+		expect((await getFavorite(req.uuid))?.catatan).toBe("via handler");
 	});
 });

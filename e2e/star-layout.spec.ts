@@ -181,8 +181,12 @@ for (const width of [1280, 390, 320]) {
 
 		const popup = await openPopup(context, extensionId);
 		const favorite = await openCard(popup, FIRST_UUID);
-		await favorite.getByLabel("Status Lamar").selectOption("interview");
-		await expect(favorite.getByLabel("Status Lamar")).toHaveValue("interview");
+		await favorite
+			.getByRole("combobox", { name: "Status Lamar" })
+			.selectOption("interview");
+		await expect(
+			favorite.getByRole("combobox", { name: "Status Lamar" }),
+		).toHaveValue("interview");
 		await expect(host.locator("[data-stage-chip]")).toHaveCount(0);
 		await expectCompactStar(cards.first());
 		await expectOriginalCardSize(page);
