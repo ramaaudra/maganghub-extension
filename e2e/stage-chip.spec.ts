@@ -21,18 +21,30 @@ test("saved stages stay in the popup without adding labels to listing stars", as
 
 	const popup = await openPopup(context, extensionId);
 	const card = await openCard(popup, FIRST_UUID);
-	await card.getByLabel("Status Lamar").selectOption("interview");
+	await card
+		.getByRole("combobox", { name: "Status Lamar" })
+		.selectOption("interview");
 	await popup.reload();
 	const reopened = await openCard(popup, FIRST_UUID);
-	await expect(reopened.getByLabel("Status Lamar")).toHaveValue("interview");
+	await expect(
+		reopened.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("interview");
+	await expect(reopened.locator('[data-stage-badge="interview"]')).toHaveAttribute(
+		"aria-label",
+		"Status Lamar: Interview",
+	);
 
 	await page.reload();
 	await expect(host).toHaveAttribute("data-filled", "true");
 	await expect(host.locator("[data-stage-chip]")).toHaveCount(0);
 	await expect(host).not.toHaveAttribute("data-stage", /.+/);
 
-	await reopened.getByLabel("Status Lamar").selectOption("");
-	await expect(reopened.getByLabel("Status Lamar")).toHaveValue("");
+	await reopened
+		.getByRole("combobox", { name: "Status Lamar" })
+		.selectOption("");
+	await expect(
+		reopened.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("");
 	await expect(host).toHaveAttribute("data-filled", "true");
 	await expect(host.locator("[data-stage-chip]")).toHaveCount(0);
 });
@@ -56,10 +68,14 @@ test("changing a saved stage never adds a chip in other tabs", async ({
 
 	const popup = await openPopup(context, extensionId);
 	const card = await openCard(popup, FIRST_UUID);
-	await card.getByLabel("Status Lamar").selectOption("ditolak");
+	await card
+		.getByRole("combobox", { name: "Status Lamar" })
+		.selectOption("ditolak");
 	await popup.reload();
 	const reopened = await openCard(popup, FIRST_UUID);
-	await expect(reopened.getByLabel("Status Lamar")).toHaveValue("ditolak");
+	await expect(
+		reopened.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("ditolak");
 
 	for (const tab of [page, page2]) await tab.reload();
 	for (const star of [host, host2]) {
@@ -88,10 +104,14 @@ test("similar listing stars have no status chip while their saved stage persists
 
 	const popup = await openPopup(context, extensionId);
 	const card = await openCard(popup, uuid);
-	await card.getByLabel("Status Lamar").selectOption("diterima");
+	await card
+		.getByRole("combobox", { name: "Status Lamar" })
+		.selectOption("diterima");
 	await popup.reload();
 	const reopened = await openCard(popup, uuid);
-	await expect(reopened.getByLabel("Status Lamar")).toHaveValue("diterima");
+	await expect(
+		reopened.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("diterima");
 
 	await page.reload();
 	await expect(star).toHaveAttribute("data-filled", "true");

@@ -40,22 +40,15 @@ async function routeList(
 	context: import("@playwright/test").BrowserContext,
 ): Promise<void> {
 	await context.route("https://maganghub.kemnaker.go.id/**", (route) => {
+		if (route.request().url().includes("/magang-nasional/lowongan/")) {
+			return route.continue();
+		}
 		return route.fulfill({
 			status: 200,
 			contentType: "text/html; charset=utf-8",
 			body: listHtml(),
 		});
 	});
-}
-
-async function stageFixtures(
-	page: import("@playwright/test").Page,
-	fixtures: Record<string, { status: number; body: string }>,
-): Promise<void> {
-	await page.evaluate(
-		(f) => chrome.storage.local.set({ __testDetailFixtures: f }),
-		fixtures,
-	);
 }
 
 async function getBadgeText(
@@ -77,6 +70,7 @@ test("two refreshes with differing numbers show a change notice", async ({
 	page,
 	context,
 	extensionId,
+	stageDetailFixtures,
 }) => {
 	await routeList(context);
 	await page.goto(LIST_URL);
@@ -88,7 +82,7 @@ test("two refreshes with differing numbers show a change notice", async ({
 	const card = await openCard(popup, UUID_OPEN);
 
 	// First refresh: baseline sample (kuota 50, pelamar 12 → sisa 38).
-	await stageFixtures(popup, {
+	await stageDetailFixtures({
 		[UUID_OPEN]: { status: 200, body: openHtml() },
 	});
 	await card.getByRole("button", { name: "Segarkan Status Kuota" }).click();
@@ -99,7 +93,7 @@ test("two refreshes with differing numbers show a change notice", async ({
 	await expect(card.locator("[data-change-notice]")).toHaveCount(0);
 
 	// Second refresh: pelamar jumped to 49 → sisa 1, tadinya 38.
-	await stageFixtures(popup, {
+	await stageDetailFixtures({
 		[UUID_OPEN]: { status: 200, body: almostFullHtml() },
 	});
 	await card.getByRole("button", { name: "Segarkan Status Kuota" }).click();
@@ -112,6 +106,7 @@ test("toolbar badge appears after a change and clears on popup open", async ({
 	page,
 	context,
 	extensionId,
+	stageDetailFixtures,
 }) => {
 	await routeList(context);
 	await page.goto(LIST_URL);
@@ -124,7 +119,7 @@ test("toolbar badge appears after a change and clears on popup open", async ({
 	// Establish the baseline sample via the popup, then close it.
 	const popup1 = await openPopup(context, extensionId);
 	const card1 = await openCard(popup1, UUID_OPEN);
-	await stageFixtures(popup1, {
+	await stageDetailFixtures({
 		[UUID_OPEN]: { status: 200, body: openHtml() },
 	});
 	await card1.getByRole("button", { name: "Segarkan Status Kuota" }).click();
@@ -139,12 +134,14 @@ test("toolbar badge appears after a change and clears on popup open", async ({
 	// App.svelte does not clear the badge after the background paints it.
 	// (chrome.runtime.sendMessage from the service worker does not re-enter
 	// the same SW's onMessage listener.)
+	await stageDetailFixtures({
+		[UUID_OPEN]: { status: 200, body: almostFullHtml() },
+	});
 	const harness = await context.newPage();
 	await harness.goto(`chrome-extension://${extensionId}/offscreen.html`);
 	await harness.evaluate(
-		async ({ fixtures, lastOpened, uuid, detailUrl }) => {
+		async ({ lastOpened, uuid, detailUrl }) => {
 			await chrome.storage.local.set({
-				__testDetailFixtures: fixtures,
 				"meta:popupLastOpenedAt": lastOpened,
 			});
 			await chrome.runtime.sendMessage({
@@ -154,9 +151,6 @@ test("toolbar badge appears after a change and clears on popup open", async ({
 			});
 		},
 		{
-			fixtures: {
-				[UUID_OPEN]: { status: 200, body: almostFullHtml() },
-			},
 			lastOpened: "2020-01-01T00:00:00.000Z",
 			uuid: UUID_OPEN,
 			detailUrl: DETAIL_PATH,

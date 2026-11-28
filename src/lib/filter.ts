@@ -1,5 +1,6 @@
 import { favoriteSeats } from "./seats";
-import type { Favorite, StatusLamar } from "./types";
+import { isTerminalStage } from "./stage";
+import type { Favorite } from "./types";
 
 /**
  * Search + sort helpers for the popup's Favorites list (issue #6). Pure
@@ -49,20 +50,7 @@ export type SortKey =
 	| "archivedAt";
 
 /**
- * The terminal Status Lamar stages (D9's active block): a Favorite still in
- * progress vs one the user is done with. Diterima and Ditolak are terminal.
- * Complementary to the on-card `ACTIVE_STAGES` set ({dilamar, interview}) in
- * FavoriteCard.svelte — both encode the same active/terminal partition, but
- * are defined separately (a shared `src/lib/stages.ts` would dedupe; kept
- * separate here to scope #21 to the sort, not a card refactor).
- */
-const TERMINAL_STAGES: ReadonlySet<StatusLamar> = new Set([
-	"diterima",
-	"ditolak",
-]);
-
-/**
- * The sort bucket a Favorite lands in under `stageSeats` (issue #21). Lower
+ * The sort key a Favorite lands in under `stageSeats` (issue #21). Lower
  * ranks sort first. Buckets, in priority order:
  *
  * - `withSeats` (0): active stage, kuota + pelamar known, remaining > 0 — the
@@ -81,33 +69,19 @@ const TERMINAL_STAGES: ReadonlySet<StatusLamar> = new Set([
  * - `terminal` (3): Status Lamar is Diterima/Ditolak — the user is done with
  *   this one. A full quota is never treated as terminal. Newest-saved first.
  *
- * "Active" = no stage, Dilamar, or Interview. A terminal Status Lamar always
- * wins (a Diterima Favorite is done even if the quota has room). See D9 and
- * issue #21's acceptance criteria.
+ * Carrying `remaining` inside ranks 0 and 1 encodes the invariant in the type:
+ * numeric buckets always have a known seat count, computed once from the same
+ * source the card renders (`favoriteSeats`).
  */
-type StageSeatsRank = 0 | 1 | 2 | 3;
+type StageSeatsKey =
+	| { rank: 0 | 1; remaining: number }
+	| { rank: 2 | 3 };
 
-function stageSeatsRank(fav: Favorite): StageSeatsRank {
-	if (fav.statusLamar && TERMINAL_STAGES.has(fav.statusLamar)) return 3;
-	const remaining = remainingSeats(fav);
-	if (remaining === undefined) return 2;
-	return remaining > 0 ? 0 : 1;
-}
-
-/**
- * Remaining seats = kuota − pelamar, or `undefined` when either number is
- * unknown. Reads the SAME source the card renders (audit W5): live numbers
- * once refreshed, else the snapshot badges captured at star time — so the
- * sort and the seat line never disagree about how many seats remain, and a
- * never-refreshed Favorite whose snapshot has numbers ranks in a numeric
- * bucket instead of falling into "unrefreshed". Used by both the ranker (to
- * pick the bucket) and the comparator (to order within it), so the two never
- * disagree on what "remaining" means. Snapshot numbers are star-time readings;
- * the card already shows them without a freshness qualifier, so consistency
- * wins over staleness.
- */
-function remainingSeats(fav: Favorite): number | undefined {
-	return favoriteSeats(fav).remaining;
+function stageSeatsKey(fav: Favorite): StageSeatsKey {
+	if (isTerminalStage(fav.statusLamar)) return { rank: 3 };
+	const remaining = favoriteSeats(fav).remaining;
+	if (remaining === undefined) return { rank: 2 };
+	return { rank: remaining > 0 ? 0 : 1, remaining };
 }
 
 /**
@@ -116,14 +90,31 @@ function remainingSeats(fav: Favorite): number | undefined {
  * remaining ascending; break ties newest-saved so the order is always stable.
  */
 function compareByStageSeats(a: Favorite, b: Favorite): number {
-	const rankA = stageSeatsRank(a);
-	const rankB = stageSeatsRank(b);
-	if (rankA !== rankB) return rankA - rankB;
-	if (rankA === 0 || rankA === 1) {
-		// Rank 0/1 guarantees both have numbers, so the ?? 0 fallback is unreachable.
-		const remainingA = remainingSeats(a) ?? 0;
-		const remainingB = remainingSeats(b) ?? 0;
-		if (remainingA !== remainingB) return remainingA - remainingB;
+	const keyA = stageSeatsKey(a);
+	const keyB = stageSeatsKey(b);
+	if (keyA.rank !== keyB.rank) return keyA.rank - keyB.rank;
+	if (
+		(keyA.rank === 0 || keyA.rank === 1) &&
+		(keyB.rank === 0 || keyB.rank === 1) &&
+		keyA.remaining !== keyB.remaining
+	) {
+		return keyA.remaining - keyB.remaining;
+	}
+	return b.savedAt.localeCompare(a.savedAt);
+}
+
+/**
+ * Compare two Favorites by archive timestamp, newest first (ADR-0010).
+ * Unarchived records (`archivedAt: null`) are explicitly supported and always
+ * sort after archived records; ties (including two unarchived records) break
+ * newest-saved first, matching every other sort key.
+ */
+function compareByArchivedAt(a: Favorite, b: Favorite): number {
+	if (a.archivedAt !== b.archivedAt) {
+		if (a.archivedAt === null) return 1;
+		if (b.archivedAt === null) return -1;
+		const byArchived = b.archivedAt.localeCompare(a.archivedAt);
+		if (byArchived !== 0) return byArchived;
 	}
 	return b.savedAt.localeCompare(a.savedAt);
 }
@@ -137,8 +128,10 @@ function compareByStageSeats(a: Favorite, b: Favorite): number {
  * shown to the user as "Urgensi" since audit W2 — it is urgency ordering, not
  * a stage ordering) orders active above terminal, then by remaining seats
  * within the active block — see `compareByStageSeats`. `archivedAt`
- * (ADR-0010) is newest-first by archive timestamp. All other keys fall back
- * to newest-first on ties, so every sort is stable and meaningful.
+ * (ADR-0010) is newest-first by archive timestamp, placing unarchived records
+ * (`archivedAt: null`) after archived ones — see `compareByArchivedAt`. All
+ * keys fall back to newest-first on ties, so every sort is stable and
+ * meaningful.
  */
 export function sortFavorites(
 	favorites: readonly Favorite[],
@@ -150,14 +143,7 @@ export function sortFavorites(
 		return sorted;
 	}
 	if (key === "archivedAt") {
-		// Newest-first by archive timestamp. `null` should never appear in the
-		// Arsip tab list (the popup filters archivedAt !== null before sorting),
-		// but guard anyway: treat null as the oldest so it sorts to the bottom.
-		sorted.sort((a, b) => {
-			const ta = a.archivedAt ?? "";
-			const tb = b.archivedAt ?? "";
-			return tb.localeCompare(ta);
-		});
+		sorted.sort(compareByArchivedAt);
 		return sorted;
 	}
 	sorted.sort((a, b) => {

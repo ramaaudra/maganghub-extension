@@ -153,6 +153,49 @@ describe("sortFavorites", () => {
 		expect(result.map((f) => f.uuid)).toEqual([U.b, U.c, U.a]);
 	});
 
+	it("sorts unarchived records (archivedAt: null) after archived records and breaks ties by savedAt", () => {
+		const list = [
+			fav({
+				uuid: U.a,
+				archivedAt: null,
+				savedAt: "2026-01-01T00:00:00Z",
+			}),
+			fav({
+				uuid: U.b,
+				archivedAt: "2026-02-01T00:00:00Z",
+				savedAt: "2026-01-01T00:00:00Z",
+			}),
+			fav({
+				uuid: U.c,
+				archivedAt: null,
+				savedAt: "2026-04-01T00:00:00Z",
+			}),
+		];
+
+		const result = sortFavorites(list, "archivedAt");
+
+		expect(result.map((f) => f.uuid)).toEqual([U.b, U.c, U.a]);
+	});
+
+	it("breaks archivedAt ties by savedAt newest-first", () => {
+		const list = [
+			fav({
+				uuid: U.a,
+				archivedAt: "2026-02-01T00:00:00Z",
+				savedAt: "2026-01-01T00:00:00Z",
+			}),
+			fav({
+				uuid: U.b,
+				archivedAt: "2026-02-01T00:00:00Z",
+				savedAt: "2026-03-01T00:00:00Z",
+			}),
+		];
+
+		const result = sortFavorites(list, "archivedAt");
+
+		expect(result.map((f) => f.uuid)).toEqual([U.b, U.a]);
+	});
+
 	it("sorts by Penyelenggara A→Z", () => {
 		const list = [
 			fav({ uuid: U.a, organizer: "PT Maju Bersama" }),

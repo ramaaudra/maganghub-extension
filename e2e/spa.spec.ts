@@ -243,15 +243,9 @@ test("stars re-inject when MagangHub strips the host but leaves the card marker"
 	// Strip hosts the way a hostile re-render does: host gone, marker stays.
 	await page.evaluate(() => {
 		for (const card of document.querySelectorAll(".mh-lowongan-card")) {
-			card.querySelectorAll(".mh-favorite-host").forEach((h) => h.remove());
-		}
-		// Nudge the MutationObserver (host removal already does; extra filler
-		// covers a race where the observer batch is coalesced).
-		const grid = document.querySelector(".grid");
-		if (grid) {
-			const filler = document.createElement("div");
-			filler.dataset.probe = "1";
-			grid.append(filler);
+			for (const host of card.querySelectorAll(".mh-favorite-host")) {
+				host.remove();
+			}
 		}
 	});
 

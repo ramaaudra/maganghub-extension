@@ -284,7 +284,9 @@ test("the stage card mounts as the last sidebar child only after the Lowongan is
 		"aria-label",
 		/Bukan fitur MagangHub/i,
 	);
-	await expect(stageHost.getByLabel("Status Lamar")).toHaveValue("");
+	await expect(
+		stageHost.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("");
 });
 
 test("setting a stage on the detail card persists and syncs to the popup", async ({
@@ -297,7 +299,9 @@ test("setting a stage on the detail card persists and syncs to the popup", async
 
 	// Save first so the stage card becomes interactive.
 	await page.locator(".mh-favorite-detail-host").click();
-	const stageSelect = page.locator(".mh-stage-card-host").getByLabel("Status Lamar");
+	const stageSelect = page
+		.locator(".mh-stage-card-host")
+		.getByRole("combobox", { name: "Status Lamar" });
 	await expect(stageSelect).toBeVisible();
 	await stageSelect.selectOption("interview");
 	await expect(stageSelect).toHaveValue("interview");
@@ -305,10 +309,13 @@ test("setting a stage on the detail card persists and syncs to the popup", async
 	// Popup reads the same Favorite record.
 	const popup = await openPopup(context, extensionId);
 	const card = await openCard(popup, FIRST_UUID);
-	await expect(card.getByLabel("Status Lamar")).toHaveValue("interview");
 	await expect(
-		card.locator("span").filter({ hasText: "Interview" }),
-	).toBeVisible();
+		card.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("interview");
+	await expect(card.locator('[data-stage-badge="interview"]')).toHaveAttribute(
+		"aria-label",
+		"Status Lamar: Interview",
+	);
 });
 
 test("picking a stage on an unsaved Lowongan saves it first", async ({
@@ -335,11 +342,15 @@ test("picking a stage on an unsaved Lowongan saves it first", async ({
 	await expect(detailHost).toHaveAttribute("data-filled", "true");
 	const stageHost = page.locator(".mh-stage-card-host");
 	await expect(stageHost).toHaveAttribute("data-visible", "true");
-	await expect(stageHost.getByLabel("Status Lamar")).toHaveValue("dilamar");
+	await expect(
+		stageHost.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("dilamar");
 
 	const popup = await openPopup(context, extensionId);
 	const card = await openCard(popup, FIRST_UUID);
-	await expect(card.getByLabel("Status Lamar")).toHaveValue("dilamar");
+	await expect(
+		card.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("dilamar");
 	await expect(popup.getByText("Magang Data Analyst")).toBeVisible();
 });
 
@@ -364,11 +375,16 @@ test("missing stage sidebar reports degraded and stages stay settable in the pop
 	const popup = await openPopup(context, extensionId);
 	await expect(popup.getByText(/butuh update/i)).toBeVisible();
 	const card = await openCard(popup, FIRST_UUID);
-	await card.getByLabel("Status Lamar").selectOption("ditolak");
-	await expect(card.getByLabel("Status Lamar")).toHaveValue("ditolak");
+	await card
+		.getByRole("combobox", { name: "Status Lamar" })
+		.selectOption("ditolak");
 	await expect(
-		card.locator("span").filter({ hasText: "Ditolak" }),
-	).toBeVisible();
+		card.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("ditolak");
+	await expect(card.locator('[data-stage-badge="ditolak"]')).toHaveAttribute(
+		"aria-label",
+		"Status Lamar: Ditolak",
+	);
 });
 
 test("editing Catatan and toggling Status Lamar persists across popup reopen", async ({
@@ -388,19 +404,20 @@ test("editing Catatan and toggling Status Lamar persists across popup reopen", a
 		.getByPlaceholder("Kenapa lowongan ini?")
 		.fill("alasan aku simpan ini");
 	await card.getByPlaceholder("Kenapa lowongan ini?").blur();
-	await expect(card.getByText("Tersimpan")).toBeVisible();
+	await expect(card.locator('[data-catatan-status="saved"]')).toBeVisible();
 
 	// Status Lamar is a stage selector (v4). Default is "Belum dilamar" (no stage);
 	// set it to Dilamar and confirm the chip appears before closing.
-	const statusLamarSelect = card.getByLabel("Status Lamar");
+	const statusLamarSelect = card.getByRole("combobox", {
+		name: "Status Lamar",
+	});
 	await expect(statusLamarSelect).toHaveValue("");
 	await statusLamarSelect.selectOption("dilamar");
 	await expect(statusLamarSelect).toHaveValue("dilamar");
-	// The stage chip is a <span>; the <option> "Dilamar" is not a span, so this
-	// targets the chip only (not the select's options).
-	await expect(
-		card.locator("span").filter({ hasText: "Dilamar" }),
-	).toBeVisible();
+	await expect(card.locator('[data-stage-badge="dilamar"]')).toHaveAttribute(
+		"aria-label",
+		"Status Lamar: Dilamar",
+	);
 	await popup.close();
 
 	// Reopen: both must have persisted to storage.
@@ -409,21 +426,331 @@ test("editing Catatan and toggling Status Lamar persists across popup reopen", a
 	await expect(
 		reopenedCard.getByPlaceholder("Kenapa lowongan ini?"),
 	).toHaveValue("alasan aku simpan ini");
-	await expect(reopenedCard.getByLabel("Status Lamar")).toHaveValue("dilamar");
 	await expect(
-		reopenedCard.locator("span").filter({ hasText: "Dilamar" }),
+		reopenedCard.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("dilamar");
+	await expect(
+		reopenedCard.locator('[data-stage-badge="dilamar"]'),
 	).toBeVisible();
 
 	// Clearing the stage back to "no stage" also persists (no stage is a real
 	// default, not just the initial state).
-	await reopenedCard.getByLabel("Status Lamar").selectOption("");
+	await reopenedCard
+		.getByRole("combobox", { name: "Status Lamar" })
+		.selectOption("");
 	await popup.close();
 
 	popup = await openPopup(context, extensionId);
 	const clearedCard = await openCard(popup, uuid);
-	await expect(clearedCard.getByLabel("Status Lamar")).toHaveValue("");
-	// No stage → no chip.
 	await expect(
-		clearedCard.locator("span").filter({ hasText: "Dilamar" }),
-	).toHaveCount(0);
+		clearedCard.getByRole("combobox", { name: "Status Lamar" }),
+	).toHaveValue("");
+	// No stage → no badge.
+	await expect(clearedCard.locator("[data-stage-badge]")).toHaveCount(0);
+});
+
+test("dirty Catatan draft persists when popup closes while textarea is still focused (#38)", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
+
+	const popup = await openPopup(context, extensionId);
+	const card = await openCard(popup, FIRST_UUID);
+	const textarea = card.getByPlaceholder("Kenapa lowongan ini?");
+	await textarea.focus();
+	await textarea.fill("draft tersimpan otomatis tanpa blur");
+	// Do NOT blur — wait for debounced autosave while textarea stays focused.
+	await expect(textarea).toBeFocused();
+	await expect(card.locator('[data-catatan-status="saved"]')).toBeVisible();
+
+	// Now edit again and immediately trigger pagehide before debounce finishes.
+	await textarea.fill("draft saat popup ditutup");
+	await expect(textarea).toBeFocused();
+	await popup.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+	await popup.close();
+
+	const reopened = await openPopup(context, extensionId);
+	const reopenedCard = await openCard(reopened, FIRST_UUID);
+	await expect(
+		reopenedCard.getByPlaceholder("Kenapa lowongan ini?"),
+	).toHaveValue("draft saat popup ditutup");
+});
+
+test("closing a popup with a focused, unedited Catatan never overwrites a newer Catatan from another popup", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
+
+	const popup1 = await openPopup(context, extensionId);
+	const card1 = await openCard(popup1, FIRST_UUID);
+	const textarea1 = card1.getByPlaceholder("Kenapa lowongan ini?");
+	await textarea1.focus();
+	await expect(textarea1).toBeFocused();
+
+	const popup2 = await openPopup(context, extensionId);
+	const card2 = await openCard(popup2, FIRST_UUID);
+	const textarea2 = card2.getByPlaceholder("Kenapa lowongan ini?");
+	await textarea2.fill("catatan baru dari popup kedua");
+	await textarea2.blur();
+	await expect(card2.locator('[data-catatan-status="saved"]')).toBeVisible();
+
+	// Closing popup1 after focusing without editing must preserve popup2's Catatan.
+	await popup1.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+	await popup1.close();
+	await popup2.close();
+
+	const reopened = await openPopup(context, extensionId);
+	const reopenedCard = await openCard(reopened, FIRST_UUID);
+	await expect(
+		reopenedCard.getByPlaceholder("Kenapa lowongan ini?"),
+	).toHaveValue("catatan baru dari popup kedua");
+});
+
+test("delayed Catatan save response in A → B → A sequence does not drop the final A edit", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
+
+	const popup = await openPopup(context, extensionId);
+	await popup.evaluate(() => {
+		const g = globalThis as unknown as {
+			browser: {
+				runtime: {
+					sendMessage: (message: unknown) => Promise<unknown>;
+				};
+			};
+			__catatanSent?: string[];
+			__releaseFirstA?: () => void;
+		};
+		g.__catatanSent = [];
+		const original = g.browser.runtime.sendMessage.bind(g.browser.runtime);
+		let heldFirstA = false;
+		g.browser.runtime.sendMessage = (message: unknown) => {
+			const msg = message as { type?: string; catatan?: string } | null;
+			if (msg?.type === "favorites:setCatatan") {
+				g.__catatanSent?.push(msg.catatan ?? "");
+				if (!heldFirstA && msg.catatan === "A") {
+					heldFirstA = true;
+					const pending = original(message);
+					return new Promise((resolve, reject) => {
+						g.__releaseFirstA = () => {
+							pending.then(resolve, reject);
+						};
+					});
+				}
+			}
+			return original(message);
+		};
+	});
+
+	const card = await openCard(popup, FIRST_UUID);
+	const textarea = card.getByPlaceholder("Kenapa lowongan ini?");
+
+	// 1. Edit to "A" and flush — response is held.
+	await textarea.fill("A");
+	await textarea.blur();
+	await expect
+		.poll(() =>
+			popup.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A"]);
+
+	// 2. While first "A" response is still pending, edit to "B" and flush.
+	await textarea.fill("B");
+	await textarea.blur();
+	await expect
+		.poll(() =>
+			popup.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A", "B"]);
+
+	// 3. Edit back to "A" while staying focused (debounce timer pending), then
+	//    immediately release the stale response from the first "A" write.
+	await textarea.fill("A");
+	await popup.evaluate(() => {
+		(
+			globalThis as unknown as { __releaseFirstA?: () => void }
+		).__releaseFirstA?.();
+	});
+
+	// The stale response for the first "A" must not clear dirty state; the final
+	// "A" revision must still be sent and persisted after "B".
+	await expect
+		.poll(() =>
+			popup.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A", "B", "A"]);
+	await expect(card.locator('[data-catatan-status="saved"]')).toBeVisible();
+	await popup.close();
+
+	const reopened = await openPopup(context, extensionId);
+	const reopenedCard = await openCard(reopened, FIRST_UUID);
+	await expect(
+		reopenedCard.getByPlaceholder("Kenapa lowongan ini?"),
+	).toHaveValue("A");
+});
+
+test("popup catches up to newer Catatan saved by another popup while its own save response was in flight", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
+
+	const popup1 = await openPopup(context, extensionId);
+	await popup1.evaluate((uuid) => {
+		const g = globalThis as unknown as {
+			browser: {
+				runtime: {
+					sendMessage: (message: unknown) => Promise<unknown>;
+				};
+				storage: {
+					onChanged: {
+						addListener: (
+							fn: (
+								changes: Record<string, { newValue?: { catatan?: string } }>,
+								areaName: string,
+							) => void,
+						) => void;
+					};
+				};
+			};
+			__catatanSent?: string[];
+			__releaseSaveA?: () => void;
+			__seenStorageB?: boolean;
+		};
+		g.__catatanSent = [];
+		g.__seenStorageB = false;
+		const original = g.browser.runtime.sendMessage.bind(g.browser.runtime);
+		g.browser.runtime.sendMessage = (message: unknown) => {
+			const msg = message as { type?: string; catatan?: string } | null;
+			if (msg?.type === "favorites:setCatatan" && msg.catatan === "A") {
+				g.__catatanSent?.push("A");
+				const pending = original(message);
+				return new Promise((resolve, reject) => {
+					g.__releaseSaveA = () => {
+						pending.then(resolve, reject);
+					};
+				});
+			}
+			return original(message);
+		};
+		g.browser.storage.onChanged.addListener((changes, areaName) => {
+			if (areaName !== "local") return;
+			if (changes[`fav:${uuid}`]?.newValue?.catatan === "B") {
+				g.__seenStorageB = true;
+			}
+		});
+	}, FIRST_UUID);
+
+	const card1 = await openCard(popup1, FIRST_UUID);
+	const textarea1 = card1.getByPlaceholder("Kenapa lowongan ini?");
+	await textarea1.fill("A");
+	await textarea1.blur();
+	await expect
+		.poll(() =>
+			popup1.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A"]);
+
+	// Open popup2 and confirm "A" has already committed to storage before saving "B".
+	const popup2 = await openPopup(context, extensionId);
+	const card2 = await openCard(popup2, FIRST_UUID);
+	const textarea2 = card2.getByPlaceholder("Kenapa lowongan ini?");
+	await expect(textarea2).toHaveValue("A");
+
+	await textarea2.fill("B");
+	await textarea2.blur();
+	await expect(card2.locator('[data-catatan-status="saved"]')).toBeVisible();
+
+	// Wait until popup1 has observed storage.onChanged("B") and flushed App.svelte's
+	// async refresh + Svelte's $effect.pre while popup1 is still waiting on "A".
+	await expect
+		.poll(() =>
+			popup1.evaluate(
+				() =>
+					(globalThis as unknown as { __seenStorageB?: boolean })
+						.__seenStorageB === true,
+			),
+		)
+		.toBe(true);
+	await popup1.evaluate(async () => {
+		const g = globalThis as unknown as {
+			browser: { storage: { local: { get: (keys: null) => Promise<unknown> } } };
+		};
+		await g.browser.storage.local.get(null);
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+	});
+
+	// While save "A" is still in flight, popup1 keeps showing "A".
+	await expect(textarea1).toHaveValue("A");
+
+	// Once save "A" finishes with no newer local edits, popup1 must sync to "B"
+	// instead of staying stuck on stale "A".
+	await popup1.evaluate(() => {
+		(
+			globalThis as unknown as { __releaseSaveA?: () => void }
+		).__releaseSaveA?.();
+	});
+
+	await expect(textarea1).toHaveValue("B");
+	await expect(card1.locator('[data-catatan-status="saved"]')).toHaveCount(0);
+	await expect(card1.locator('[data-catatan-status="dirty"]')).toHaveCount(0);
+
+	await popup1.close();
+	await popup2.close();
+});
+
+test("rapid star toggles serialize cleanly without losing updates (#35)", async ({
+	page,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+
+	const firstHost = page.locator(".mh-lowongan-card .mh-favorite-host").first();
+	await expect(firstHost).toHaveAttribute("data-filled", "false");
+
+	// Rapid double click: save → remove, ending unfavorited.
+	await firstHost.dblclick();
+	await expect(firstHost).toHaveAttribute("data-filled", "false");
+
+	// Three rapid clicks: save → remove → save, ending favorited.
+	await firstHost.click({ clickCount: 3 });
+	await expect(firstHost).toHaveAttribute("data-filled", "true");
+
+	await page.reload();
+	await expect(
+		page.locator(".mh-lowongan-card .mh-favorite-host").first(),
+	).toHaveAttribute("data-filled", "true");
 });

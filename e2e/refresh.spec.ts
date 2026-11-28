@@ -9,14 +9,11 @@ import { expandCard, favoriteCard, openCard, openPopup } from "./pages/popup";
 // the background to refresh each. The background spins up the offscreen
 // document (ADR-0005), which fetches each detail URL and parses it.
 //
-// Playwright cannot intercept fetches issued from an MV3 offscreen document
-// (it isn't tracked as a context page), so live-network refreshes would hit
-// Cloudflare and be flaky. Instead the e2e stages per-UUID fixture responses
-// under `__testDetailFixtures` in storage; the background (which can read
-// chrome.storage, unlike the offscreen) fronts the seam and passes the staged
-// body in the fetchAndParse message. Production never sets that key. This
-// exercises the full popup → background → offscreen → parse → liveStatus →
-// popup pipeline deterministically against fixture HTML for the quota states:
+// Detail fetches issued by the MV3 offscreen document are intercepted at the
+// Chromium browser level via CDP `Fetch.enable` (`stageDetailFixtures` in
+// `e2e/fixtures.ts`), keeping the production refresh protocol free of test-only
+// fields (#40) while exercising the full popup → background → offscreen →
+// fetch → parse → liveStatus → popup pipeline deterministically:
 //   - open UUID       → lowongan-detail-open.html        (200) → Kuota belum penuh
 //   - closed UUID     → lowongan-detail-closed.html      (200, no apply btn) → Kuota belum penuh
 //   - kuota-full UUID → lowongan-detail-kuota-full.html  (200, no apply btn) → Kuota penuh
@@ -38,38 +35,21 @@ const kuotaFullHtml = () => readFixture("lowongan-detail-kuota-full.html");
 const missingPelamarHtml =
 	'<!doctype html><html><body><h1>Magang Data Analyst</h1><div class="flex items-center justify-between text-sm"><span class="text-muted-foreground">Kuota</span><span class="font-semibold">50 orang</span></div><span class="mh-badge">Batch 1 · 2026</span></body></html>';
 
-// `chrome` exists in the extension page context where `popup.evaluate` runs;
-// declare a minimal shape so the evaluate bodies typecheck without @types/chrome.
-declare const chrome: {
-	storage: { local: { set(value: Record<string, unknown>): Promise<void> } };
-};
-
 /** Route the list page to the list fixture (the list page IS a tracked page,
  *  so context.route intercepts its navigation + asset loads). */
 async function routeList(
 	context: import("@playwright/test").BrowserContext,
 ): Promise<void> {
 	await context.route("https://maganghub.kemnaker.go.id/**", (route) => {
-		// The detail pages are never navigated to in these tests — only fetched by
-		// the offscreen, which bypasses route interception. Fulfill anything else
-		// (the list page + its images) with the list fixture.
+		if (route.request().url().includes("/magang-nasional/lowongan/")) {
+			return route.continue();
+		}
 		return route.fulfill({
 			status: 200,
 			contentType: "text/html; charset=utf-8",
 			body: listHtml(),
 		});
 	});
-}
-
-/** Stage per-UUID fixture responses for the offscreen test seam. */
-async function stageFixtures(
-	popup: import("@playwright/test").Page,
-	fixtures: Record<string, { status: number; body: string }>,
-): Promise<void> {
-	await popup.evaluate(
-		(f) => chrome.storage.local.set({ __testDetailFixtures: f }),
-		fixtures,
-	);
 }
 
 async function starAllCards(
@@ -128,6 +108,7 @@ test("refresh all computes Status Kuota from fixture detail HTML", async ({
 	page,
 	context,
 	extensionId,
+	stageDetailFixtures,
 }) => {
 	await routeList(context);
 	await starAllCards(page);
@@ -135,7 +116,7 @@ test("refresh all computes Status Kuota from fixture detail HTML", async ({
 	const popup = await openPopup(context, extensionId);
 	await expect(popup.locator("main")).toBeVisible();
 
-	await stageFixtures(popup, {
+	await stageDetailFixtures({
 		[UUID_OPEN]: { status: 200, body: openHtml() },
 		[UUID_CLOSED]: { status: 200, body: closedHtml() },
 		[UUID_KUOTA_FULL]: { status: 200, body: kuotaFullHtml() },
@@ -190,6 +171,7 @@ test("missing Pelamar renders the unknown quota label without clipping", async (
 	page,
 	context,
 	extensionId,
+	stageDetailFixtures,
 }) => {
 	await routeList(context);
 	await page.goto(LIST_URL);
@@ -198,7 +180,7 @@ test("missing Pelamar renders the unknown quota label without clipping", async (
 	await expect(firstHost).toHaveAttribute("data-filled", "true");
 
 	const popup = await openPopup(context, extensionId);
-	await stageFixtures(popup, {
+	await stageDetailFixtures({
 		[UUID_OPEN]: { status: 200, body: missingPelamarHtml },
 	});
 
@@ -245,6 +227,7 @@ test("a single-favorite refresh shows the quota status badge", async ({
 	page,
 	context,
 	extensionId,
+	stageDetailFixtures,
 }) => {
 	await routeList(context);
 	await page.goto(LIST_URL);
@@ -253,7 +236,7 @@ test("a single-favorite refresh shows the quota status badge", async ({
 	await expect(firstHost).toHaveAttribute("data-filled", "true");
 
 	const popup = await openPopup(context, extensionId);
-	await stageFixtures(popup, {
+	await stageDetailFixtures({
 		[UUID_OPEN]: { status: 200, body: openHtml() },
 	});
 
@@ -269,13 +252,14 @@ test('a failed refresh (non-gone HTTP) shows "refresh gagal" with no data loss',
 	page,
 	context,
 	extensionId,
+	stageDetailFixtures,
 }) => {
 	await routeList(context);
 	await page.goto(LIST_URL);
 	await page.locator(".mh-lowongan-card .mh-favorite-host").nth(0).click();
 
 	const popup = await openPopup(context, extensionId);
-	await stageFixtures(popup, {
+	await stageDetailFixtures({
 		[UUID_OPEN]: { status: 503, body: "<html><body>503</body></html>" },
 	});
 
@@ -293,13 +277,14 @@ test("a removed Lowongan (HTTP 404) shows refresh failure", async ({
 	page,
 	context,
 	extensionId,
+	stageDetailFixtures,
 }) => {
 	await routeList(context);
 	await page.goto(LIST_URL);
 	await page.locator(".mh-lowongan-card .mh-favorite-host").nth(1).click();
 
 	const popup = await openPopup(context, extensionId);
-	await stageFixtures(popup, {
+	await stageDetailFixtures({
 		[UUID_CLOSED]: { status: 404, body: "<html><body>404</body></html>" },
 	});
 
