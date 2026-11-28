@@ -205,3 +205,22 @@ export const DETAIL_INJECTED_ATTR = "data-mh-favorite";
  * `DETAIL_INJECTED_ATTR` lives on the share cluster.
  */
 export const STAGE_INJECTED_ATTR = "data-mh-stage";
+
+/**
+ * Active-filter chip row anchor on the Lowongan list page (issue #24).
+ *
+ * Confirmed against live MagangHub: when sidebar filters are active, the page
+ * renders a `div.flex.flex-wrap.items-center.gap-2` chip row ending with a
+ * `<button>` whose text is `Reset Filter`. Absent on unfiltered pages and
+ * keyword-only searches; never treated as `degraded` health when missing.
+ */
+export const RESET_FILTER_BUTTON_TEXT = "Reset Filter";
+
+/** Preferred container selector for MagangHub's active-filter chip row. */
+export const ACTIVE_FILTER_ROW_SELECTOR = "div.flex.flex-wrap";
+
+/** Shadow host class for the on-page "Simpan filter" control (issue #24). */
+export const SAVE_FILTER_HOST_CLASS = "mh-save-filter-host";
+
+/** Attribute marking the active-filter row we've injected the save button into. */
+export const SAVE_FILTER_INJECTED_ATTR = "data-mh-save-filter";
