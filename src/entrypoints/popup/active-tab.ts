@@ -36,7 +36,11 @@ export function pickFallbackWebpageTab(
 	excludeTabId?: number,
 ): ActiveWebpageTab | null {
 	const candidates = windowTabs.filter(
-		(tab) => tab.id !== excludeTabId && !isExtensionPageUrl(tab.url),
+		(tab) =>
+			tab.id !== excludeTabId &&
+			tab.url !== undefined &&
+			tab.url !== "" &&
+			!isExtensionPageUrl(tab.url),
 	);
 	if (candidates.length === 0) return null;
 
@@ -61,7 +65,9 @@ export async function resolveActiveWebpageTab(): Promise<ActiveWebpageTab | null
 		const activeTab = activeTabs[0] as TabLike | undefined;
 		if (!activeTab) return null;
 
-		if (!isExtensionPageUrl(activeTab.url)) {
+		// Chrome may omit `url` when the extension cannot read the active tab's
+		// origin. Treat that as unknown and fall back to another tab with a URL.
+		if (activeTab.url && !isExtensionPageUrl(activeTab.url)) {
 			return { id: activeTab.id, url: activeTab.url };
 		}
 
