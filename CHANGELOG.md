@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.2] (2026-11-28)
+
+### Popup
+
+- Menambahkan tautan dukungan Trakteer pada footer popup.
+- Memperjelas penjelasan keamanan dan penyimpanan data dalam bahasa Indonesia.
+
+### Packaging
+
+- Menaikkan versi extension ke `0.4.2`.
+
 ## [0.4.1] (2026-11-28)
 
 ### Popup
