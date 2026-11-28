@@ -15,7 +15,7 @@ export default defineConfig({
 		name: "SakuMagang",
 		description:
 			"Simpan Favorite, Catatan, dan Status Lamar di MagangHub. Semuanya tersimpan lokal tanpa mengakses kredensial SiapKerja.",
-		version: "0.3.4",
+		version: "0.4.0",
 		// The refresh flow depends on chrome.offscreen, available from Chrome 109.
 		minimum_chrome_version: "109",
 		// Route mark, rendered by scripts/render-icon.mjs from the canonical

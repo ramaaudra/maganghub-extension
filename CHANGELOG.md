@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.0] (2026-11-28)
+
+### Filter Lowongan
+
+- Menyimpan pencarian Lowongan MagangHub sebagai preset bernama, termasuk
+  pencarian dengan kata kunci, langsung dari halaman Lowongan atau tab Filter
+  di popup.
+- Mengelola preset dari popup: menerapkan atau membuka filter, mengganti nama,
+  memperbarui URL dari filter aktif, dan menghapus dengan konfirmasi.
+- Menampilkan ringkasan filter dalam bahasa Indonesia dan menyinkronkan
+  perubahan preset antara halaman MagangHub dan popup.
+- Menjaga preset tersimpan lokal tanpa menambah izin extension.
+
+### Keamanan dan aksesibilitas
+
+- Memvalidasi URL detail MagangHub saat refresh dan import agar tautan dari
+  domain lain dilewati.
+- Memperbaiki fokus keyboard pada konfirmasi hapus dan membuat mockup dekoratif
+  di showcase tidak masuk ke navigasi assistive technology.
+
+### Packaging
+
+- Menaikkan versi extension ke `0.4.0`.
+
 ## [0.3.4] (2026-11-01)
 
 ### Kartu Lowongan
