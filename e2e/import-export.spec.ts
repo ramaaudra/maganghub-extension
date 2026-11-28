@@ -1,9 +1,6 @@
 import { expect, FIRST_UUID, LIST_URL, serveFixture, test } from "./fixtures";
 import { openPopup } from "./pages/popup";
 
-// Issue #9 e2e: export → import round-trip, including an old-schema (v1) file
-// that must migrate up to the current schema on import.
-
 test("export produces a downloadable JSON file with schemaVersion, exportedAt, and count", async ({
 	page,
 	context,
@@ -11,21 +8,17 @@ test("export produces a downloadable JSON file with schemaVersion, exportedAt, a
 }) => {
 	await serveFixture(page);
 	await page.goto(LIST_URL);
-	// Star one favorite so the export has content.
+
 	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
 
 	const popup = await openPopup(context, extensionId);
 
-	// Playwright exposes downloads from the extension page via the standard
-	// download event. The export button triggers a Blob download.
 	const downloadPromise = popup.waitForEvent("download");
 	await popup.getByRole("button", { name: /Ekspor/i }).click();
 	const download = await downloadPromise;
 
-	// Filename mentions "maganghub" + "favorit" + .json.
 	expect(download.suggestedFilename()).toMatch(/maganghub.*favorit.*\.json$/i);
 
-	// The content is valid JSON with the expected envelope shape.
 	const stream = await download.createReadStream();
 	const chunks: Buffer[] = [];
 	for await (const chunk of stream) chunks.push(chunk as Buffer);
@@ -45,13 +38,9 @@ test("import of a v1 (old-schema) file migrates records up to the current schema
 	extensionId,
 }) => {
 	await serveFixture(page);
-	// No favorites starred — the store starts empty (fresh profile per test).
 
 	const popup = await openPopup(context, extensionId);
 
-	// A v1 export file (no catatan/statusLamar/liveStatus). On import it must
-	// migrate to the current schema and appear in the popup with the v1
-	// snapshot's title.
 	const v1File = {
 		schemaVersion: 1,
 		exportedAt: "2025-01-01T00:00:00Z",
@@ -73,7 +62,6 @@ test("import of a v1 (old-schema) file migrates records up to the current schema
 		],
 	};
 
-	// Set the file the hidden <input type="file"> will pick up.
 	const fileInput = popup.locator('input[type="file"]');
 	await expect(fileInput).toHaveAttribute("tabindex", "-1");
 	await fileInput.setInputFiles({
@@ -82,8 +70,6 @@ test("import of a v1 (old-schema) file migrates records up to the current schema
 		buffer: Buffer.from(JSON.stringify(v1File)),
 	});
 
-	// Import succeeded → the migrated favorite appears with its v1 title, and
-	// a success indicator is shown.
 	await expect(
 		popup.getByText(/Magang Data Analyst Impor Lama/i),
 	).toBeVisible();
@@ -167,7 +153,6 @@ test("import rejects a file from a newer schema than current with a warning, imp
 		buffer: Buffer.from(JSON.stringify(futureFile)),
 	});
 
-	// Warning surfaced; no favorite added.
 	await expect(popup.getByText(/lebih baru|Perbarui extension/i)).toBeVisible();
 	await expect(popup.getByText("Future")).toHaveCount(0);
 });
@@ -179,7 +164,7 @@ test("export then import round-trips favorites across a fresh profile", async ({
 }) => {
 	await serveFixture(page);
 	await page.goto(LIST_URL);
-	// Star two favorites.
+
 	const hosts = page.locator(".mh-lowongan-card .mh-favorite-host");
 	await hosts.nth(0).click();
 	await hosts.nth(1).click();
@@ -187,7 +172,6 @@ test("export then import round-trips favorites across a fresh profile", async ({
 	const popup = await openPopup(context, extensionId);
 	await expect(popup.getByText("Magang Data Analyst")).toBeVisible();
 
-	// Export.
 	const downloadPromise = popup.waitForEvent("download");
 	await popup.getByRole("button", { name: /Ekspor/i }).click();
 	const download = await downloadPromise;
@@ -197,8 +181,6 @@ test("export then import round-trips favorites across a fresh profile", async ({
 	const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
 	expect(body.count).toBe(2);
 
-	// Wipe the profile's storage so the store is empty, then re-import the
-	// exported file. This simulates restoring on a fresh device.
 	// @ts-expect-error chrome is in-scope in the extension page evaluate context
 	await popup.evaluate(() => chrome.storage.local.clear());
 	await expect(popup.getByText("Belum ada favorit")).toBeVisible();
@@ -210,7 +192,6 @@ test("export then import round-trips favorites across a fresh profile", async ({
 		buffer: Buffer.from(JSON.stringify(body)),
 	});
 
-	// Both favorites come back.
 	await expect(popup.getByText("Magang Data Analyst")).toBeVisible();
 	await expect(popup.getByText(/Berhasil/i)).toBeVisible();
 });

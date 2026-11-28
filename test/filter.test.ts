@@ -7,13 +7,6 @@ import {
 	type StatusLamar,
 } from "@/lib/types";
 
-/**
- * Contract tests for the popup's search + sort helpers (issue #6). These are
- * pure functions over Favorite[] — the browser-level behavior (typing in the
- * search box, choosing a sort) is covered by the e2e spec; here we pin the
- * input→output contract for the edge cases that are cheaper to enumerate.
- */
-
 const fav = (over: {
 	uuid: string;
 	title?: string;
@@ -97,8 +90,7 @@ describe("searchFavorites", () => {
 	});
 
 	it("matches Catatan as well as title, Penyelenggara, and location", () => {
-		// The Catatan is the one user-authored field; a note exists to be found
-		// again (audit W3).
+
 		const list = [
 			fav({ uuid: U.a, title: "Magang Data Analyst" }),
 			fav({
@@ -208,8 +200,7 @@ describe("sortFavorites", () => {
 	});
 
 	it("orders 'Kota, Provinsi' locations by word, not by punctuation", () => {
-		// "Jakarta, DKI Jakarta" belongs before "Jakarta Pusat, DKI Jakarta":
-		// the comma is formatting, so the comparison falls to D before P.
+
 		const list = [
 			fav({ uuid: U.a, location: "Jakarta Pusat, DKI Jakarta" }),
 			fav({ uuid: U.b, location: "Jakarta, DKI Jakarta" }),
@@ -233,11 +224,6 @@ describe("sortFavorites", () => {
 	});
 });
 
-// ─── stageSeats sort (issue #21) ─────────────────────────────────────────────
-// A richer builder that can set the fields the stage-then-seats sort reads:
-// Status Lamar (stage) and the liveStatus numbers (kuota/pelamar/status). The
-// plain `fav` builder above stays for the savedAt/organizer/location tests.
-
 const stageFav = (over: {
 	uuid: string;
 	title?: string;
@@ -246,7 +232,7 @@ const stageFav = (over: {
 	status?: Favorite["liveStatus"]["status"];
 	kuota?: number;
 	pelamar?: number;
-	/** Snapshot badge strings captured at star time (audit W5). */
+
 	snapKuota?: string;
 	snapPelamar?: string;
 }): Favorite => ({
@@ -288,18 +274,18 @@ const S = {
 
 describe("sortFavorites(stageSeats)", () => {
 	it("orders active-with-seats above active-over-subscribed, above unrefreshed, above terminal", () => {
-		// One per bucket, mixed stages, mixed savedAt — bucket must win.
+
 		const list = [
-			// terminal: Diterima.
+
 			stageFav({
 				uuid: S.e,
 				title: "Epsilon",
 				stage: "diterima",
 				savedAt: "2026-01-07T00:00:00Z",
 			}),
-			// unrefreshed: active stage, no numbers.
+
 			stageFav({ uuid: S.d, title: "Delta", savedAt: "2026-01-06T00:00:00Z" }),
-			// over-subscribed: active stage, remaining −5.
+
 			stageFav({
 				uuid: S.c,
 				title: "Gamma",
@@ -308,7 +294,7 @@ describe("sortFavorites(stageSeats)", () => {
 				pelamar: 55,
 				savedAt: "2026-01-03T00:00:00Z",
 			}),
-			// with-seats: remaining 1 (closest-to-full).
+
 			stageFav({
 				uuid: S.b,
 				title: "Beta",
@@ -316,7 +302,7 @@ describe("sortFavorites(stageSeats)", () => {
 				pelamar: 49,
 				savedAt: "2026-01-04T00:00:00Z",
 			}),
-			// with-seats: remaining 38.
+
 			stageFav({
 				uuid: S.a,
 				title: "Alpha",
@@ -358,7 +344,6 @@ describe("sortFavorites(stageSeats)", () => {
 
 		const result = sortFavorites(list, "stageSeats");
 
-		// remaining: Beta 1, Charlie 10, Alpha 38.
 		expect(result.map((f) => f.uuid)).toEqual([S.b, S.c, S.a]);
 	});
 
@@ -389,9 +374,6 @@ describe("sortFavorites(stageSeats)", () => {
 
 		const result = sortFavorites(list, "stageSeats");
 
-		// remaining: Alpha −10, Charlie −5, Beta −1 → ascending puts −10 first
-		// (most-over-subscribed first — one ascending rule covers both numeric
-		// buckets, mirroring with-seats' closest-to-full first).
 		expect(result.map((f) => f.uuid)).toEqual([S.a, S.c, S.b]);
 	});
 
@@ -450,13 +432,11 @@ describe("sortFavorites(stageSeats)", () => {
 
 		const result = sortFavorites(list, "stageSeats");
 
-		// Same remaining (40) → newest-saved first.
 		expect(result.map((f) => f.uuid)).toEqual([S.b, S.a]);
 	});
 
 	it("terminal stages sort below a full quota, but only stages are terminal", () => {
-		// A full quota remains actionable during the registration window; only the
-		// user's Diterima/Ditolak stages are terminal.
+
 		const list = [
 			stageFav({
 				uuid: S.a,
@@ -493,7 +473,6 @@ describe("sortFavorites(stageSeats)", () => {
 
 		const result = sortFavorites(list, "stageSeats");
 
-		// ActiveWithSeats first, then the full quota, then terminal stages by saved date.
 		expect(result.map((f) => f.uuid)).toEqual([S.d, S.c, S.b, S.a]);
 	});
 
@@ -560,14 +539,11 @@ describe("sortFavorites(stageSeats)", () => {
 
 		const result = sortFavorites(list, "stageSeats");
 
-		// All three active (remaining 47, 48, 49) above terminal Diterima, ascending.
 		expect(result.map((f) => f.uuid)).toEqual([S.a, S.b, S.c, S.d]);
 	});
 
 	it("respects the active search: sorts within a filtered list", () => {
-		// The popup applies search before sort. Here three Lowongan share
-		// "Magang" in the title; searching "magang" keeps all three, and the
-		// stageSeats order still holds. A fourth ("Other") is filtered out.
+
 		const list = [
 			stageFav({
 				uuid: S.a,
@@ -598,9 +574,7 @@ describe("sortFavorites(stageSeats)", () => {
 	});
 
 	it("ranks a never-refreshed Favorite by its snapshot seat numbers (card and sort agree)", () => {
-		// The card renders "sisa 10 kursi · 40 dari 50" from the snapshot; the
-		// sort must not file the same Favorite under "unrefreshed" — both read
-		// the same source (audit W5).
+
 		const list = [
 			stageFav({
 				uuid: S.a,
@@ -619,7 +593,6 @@ describe("sortFavorites(stageSeats)", () => {
 
 		const result = sortFavorites(list, "stageSeats");
 
-		// Live (1) < snapshot (10); the no-numbers Favorite sinks to unrefreshed.
 		expect(result.map((f) => f.uuid)).toEqual([S.c, S.a, S.b]);
 	});
 
@@ -647,8 +620,6 @@ describe("sortFavorites(stageSeats)", () => {
 
 		const result = sortFavorites(list, "stageSeats");
 
-		// Live remaining 1 vs 10 → ascending puts Live 49 first. The snapshot's
-		// "49 remaining" reading is ignored once live data exists.
 		expect(result.map((f) => f.uuid)).toEqual([S.a, S.b]);
 	});
 

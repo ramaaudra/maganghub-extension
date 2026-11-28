@@ -1,0 +1,19 @@
+{
+  "e2e/import-export.spec.ts": {
+    "8921658ee3b9b267c8c84bf1c85d0fe0e73a96d3248a458c4f2a0729a555b80e": 1
+  },
+  "src/entrypoints/popup/App.svelte": {
+    "33d044c46d9b37d60d8bb9fcafd898a6e67d2f73f26d68b890965b0558f0fd7d": 1,
+    "a901adf3eed8f50323f3fc958f5e72e32abc9f5611ddfe397b8d7b8825c01d6c": 1,
+    "cec8eed2dafbf25ec3337a4b6d6ebbc3e09e8abfb8bd932594f9515d68bb319e": 1
+  },
+  "src/entrypoints/popup/FilterPresetCard.svelte": {
+    "736ad7c91a3871055bf03fd31b29a4f6b3d71494969d96b46c1ae18809544064": 1
+  },
+  "src/lib/utils.ts": {
+    "8a528046fa1f335c47c2fd155bc280e737d2cac63f778a483418ea4fe39e9bc8": 2
+  },
+  "src/wxt-env.d.ts": {
+    "8e9d6e36fff9caae0367322a73ffd0f02620a0fe8076374e2dce4b40b2a94dea": 1
+  }
+}

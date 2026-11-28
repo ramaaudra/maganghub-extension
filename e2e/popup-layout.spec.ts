@@ -110,9 +110,7 @@ test("keeps popup text and action links inside the shell during refresh", async 
 	const refresh = card.getByRole("button", {
 		name: "Segarkan Status Kuota",
 	});
-	// Use a programmatic activation for the CLS assertion. A real pointer click
-	// marks subsequent layout-shift entries as `hadRecentInput`, which correctly
-	// excludes them from CLS but would let a refresh-induced reflow hide here.
+
 	await refresh.evaluate((button) => (button as HTMLButtonElement).click());
 	await expect(refresh).toHaveAttribute("aria-busy", "true");
 	await expect(refresh.locator("[data-refresh-icon]")).toHaveCount(1);
@@ -137,12 +135,11 @@ test("keeps popup text and action links inside the shell during refresh", async 
 			firstCard.getBoundingClientRect().top - main.getBoundingClientRect().top,
 		);
 	});
-	// With no advisory, only main's 12px padding should separate the panel edge
-	// from the first card. The old reserved min-h-5 slot measured ~42px here.
+
 	expect(settledGap).toBeLessThanOrEqual(16);
 	const report = await popup.evaluate(() => {
 		return (window as Window & { __popupCls?: number }).__popupCls ?? 0;
 	});
-	// The advisory's intentional removal is a small, bounded content reflow.
+
 	expect(report).toBeLessThan(0.01);
 });

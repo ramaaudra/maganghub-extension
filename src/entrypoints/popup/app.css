@@ -2,17 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn-svelte/tailwind.css";
 @import "@fontsource-variable/geist";
-/*
- ---break---
- */
 @custom-variant dark (&:is(.dark *));
 
-/*
- * shadcn-style theme tokens (light). Matches MagangHub's own shadcn/Tailwind
- * aesthetic so the popup feels native (ADR-0004). Full shadcn-svelte component
- * adoption lands as the popup grows (issues #4–#9); the token foundation is
- * enough for the tracer bullet's favorites list.
- */
 @theme inline {
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
@@ -74,11 +65,6 @@
 	--accent-foreground: oklch(0.205 0 0);
 	--destructive: oklch(0.577 0.245 27.325);
 	--input: oklch(0.922 0 0);
-	/* Field Blue, per DESIGN.md: "Field Blue ... and the focus ring". The old
-	 * grey oklch(0.708 0 0) measured 2.59:1 against the white panel and 2.06:1
-	 * against the hairline it replaces on the underline controls — under the
-	 * 3:1 WCAG 2.4.11 floor for a non-text focus indicator. Field Blue is
-	 * 5.85:1 and is already the system's focus colour on paper. */
 	--ring: oklch(0.5 0.134 242.749);
 	--chart-1: oklch(0.897 0.196 126.665);
 	--chart-2: oklch(0.768 0.233 130.85);
@@ -97,20 +83,7 @@
 	--sidebar-ring: oklch(0.708 0 0);
 }
 
-/*
- * The default border color lives in `@layer base` below (`* { @apply
- * border-border }`), NOT here. An unlayered `* { border-color }` rule outranks
- * every Tailwind border-color utility — layered utilities lose to unlayered
- * rules regardless of specificity — which silently flattened `border-primary`,
- * `border-b-ring`, `border-rose-300`, and `border-r-transparent` to the hairline
- * grey across the whole popup. Keep this file free of unlayered `*` rules.
- */
 
-/*
- * Popup shell: 360×≤600. Header + footer stay put; only the Favorites list
- * scrolls. A thin hairline thumb replaces the OS gutter that otherwise reads
- * as a heavy grey rail against Field-Notebook white (DESIGN.md flat depth).
- */
 html {
 	width: 360px;
 	max-height: 600px;
@@ -149,8 +122,6 @@ body {
 	scrollbar-color: oklch(0.85 0 0) transparent;
 }
 
-/* Empty states are a shared layout region. The minimum keeps copy readable
- * while the common icon slot keeps Aktif and Arsip on the same baseline. */
 .mh-empty-state {
 	min-height: var(--popup-empty-state-height);
 }
@@ -166,7 +137,6 @@ body {
 #app > main::-webkit-scrollbar-thumb {
 	background-color: oklch(0.85 0 0);
 	border: none;
-	/* Sharp — matches --radius: 0rem; no pill chrome on the rail. */
 	border-radius: 0;
 }
 
@@ -178,12 +148,6 @@ body {
 	background: transparent;
 }
 
-/*
- * The expanded Favorite tray is its own layout context. The popup is fixed at
- * 360px, but cards can become narrower when copy wraps or the shell is embedded
- * in a constrained browser surface. Keep the label/control columns together
- * until they no longer fit, then let the select use a full row.
- */
 .mh-favorite-tray {
 	container: favorite-tray / inline-size;
 }
@@ -197,9 +161,6 @@ body {
 		padding-block-end: 0.25rem;
 	}
 }
-/*
- ---break---
- */
 .dark {
 	--background: oklch(0.145 0 0);
 	--foreground: oklch(0.985 0 0);
@@ -233,9 +194,6 @@ body {
 	--sidebar-border: oklch(1 0 0 / 10%);
 	--sidebar-ring: oklch(0.556 0 0);
 }
-/*
- ---break---
- */
 @layer base {
 	* {
 		@apply border-border outline-ring/50;
@@ -246,32 +204,16 @@ body {
 	html {
 		@apply font-sans;
 	}
-	/*
-	 * Real keyboard-focus fallback. `outline-ring/50` above only sets
-	 * outline-COLOR — with no style or width it paints nothing, so any control
-	 * without its own focus-visible rule (the tabs, the group toggle, "Mengapa
-	 * aman?", "Buka di MagangHub") fell back to the UA outline, and any control
-	 * with `outline-none` had nothing at all. This gives every focusable element
-	 * one visible 2px Field Blue ring; components that draw their own
-	 * (border-b-ring, ring-2) simply paint over it with the same colour.
-	 */
 	:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
 	}
-	/* Full-bleed controls: a +2px offset would clip against the card edge or
-	 * the 360px panel wall, so their ring sits just inside instead. */
 	[data-favorite-toggle]:focus-visible,
 	[data-group-toggle]:focus-visible {
 		outline-offset: -2px;
 	}
 }
 
-/*
- * Field-notebook motion (Operate).
- * Feedback + state only — no page-load choreography. Click- or state-delta
- * gated in components. PRM keeps opacity/color; drops translate/spin.
- */
 @keyframes mh-spin {
 	to {
 		transform: rotate(360deg);
@@ -302,11 +244,6 @@ body {
 	animation: mh-spin 0.65s linear infinite;
 }
 
-/*
- * Brief static Field Blue wash after a refresh lands new values.
- * No keyframed paint tween — class on/off only (JS holds ~240ms).
- * Readable seats stay fully opaque; the wash is the acknowledgment.
- */
 .mh-signal-flash {
 	border-radius: 0;
 	background-color: oklch(0.5 0.134 242.749 / 0.1);
@@ -324,7 +261,6 @@ body {
 	.mh-spin {
 		animation: none;
 	}
-	/* Keep color/opacity feedback; drop movement. */
 	.mh-rise-in {
 		animation: mh-fade-in 150ms ease both;
 	}

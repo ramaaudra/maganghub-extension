@@ -45,7 +45,6 @@ function renderElement(
 	return `<${tag}${renderedAttributes ? ` ${renderedAttributes}` : ""}></${tag}>`;
 }
 
-/** Render a Hugeicons core icon for plain DOM surfaces without Svelte. */
 export function renderHugeiconSvg(
 	icon: IconSvgElement,
 	options: HugeiconSvgOptions = {},
@@ -59,7 +58,6 @@ export function renderHugeiconSvg(
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${escapeXml(String(size))}" height="${escapeXml(String(size))}" viewBox="0 0 24 24" fill="none"${colorAttribute} aria-hidden="true">${children}</svg>`;
 }
 
-/** Encode a Hugeicons SVG for CSS properties such as `background-image`. */
 export function renderHugeiconDataUri(
 	icon: IconSvgElement,
 	options: HugeiconSvgOptions = {},

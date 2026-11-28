@@ -1,10 +1,4 @@
-/**
- * Saved MagangHub Lowongan filter presets (issue #24, ADR-0014).
- *
- * Models each preset as a validated, canonical MagangHub Lowongan search URL
- * persisted locally in `chrome.storage.local` under a dedicated UI key outside
- * the `fav:` namespace so Favorites export/import and migrations never touch it.
- */
+
 
 export const FILTER_PRESETS_KEY = "ui:filterPresets:v1";
 export const FILTER_PRESET_NAME_MAX_LENGTH = 40;
@@ -113,11 +107,6 @@ export type UpdateFilterPresetUrlResult =
 			existing?: SavedFilterPreset;
 	  };
 
-/**
- * True iff `rawUrl` is a valid HTTPS URL on `https://maganghub.kemnaker.go.id`
- * (any path, default port). Used by the popup to decide whether clicking a
- * saved preset should update the active tab in place or open a new tab.
- */
 export function isMagangHubUrl(rawUrl: string | undefined): boolean {
 	if (!rawUrl) return false;
 	try {
@@ -128,14 +117,6 @@ export function isMagangHubUrl(rawUrl: string | undefined): boolean {
 	}
 }
 
-/**
- * Validate and canonicalize a MagangHub Lowongan list URL with active filters.
- *
- * Rejects non-HTTPS URLs, foreign origins, detail/non-lowongan paths, and
- * unfiltered URLs (including pagination-only or blank-placeholder queries).
- * Strips transient `page` params and sorts remaining query pairs
- * deterministically so reordered parameters share the same canonical URL/key.
- */
 export function normalizeLowonganFilterUrl(
 	rawUrl: string,
 ): NormalizedLowonganFilter | null {
@@ -214,17 +195,10 @@ export function normalizeLowonganFilterUrl(
 	};
 }
 
-/**
- * Re-derive the readable Indonesian summary from a saved Lowongan filter URL.
- */
 export function summarizeFilterUrl(url: string): string {
 	return normalizeLowonganFilterUrl(url)?.summary ?? FALLBACK_SUMMARY_NAME;
 }
 
-/**
- * Validate a user-entered preset name: trimmed 1–40 chars and unique
- * case-insensitively under Indonesian locale collation.
- */
 export function validatePresetName(
 	name: string,
 	existing: readonly SavedFilterPreset[],
@@ -261,10 +235,6 @@ export function validatePresetName(
 	return { ok: true, normalized };
 }
 
-/**
- * Return `baseName` (clamped <= 40 chars) if unique among `existing`, else
- * append ` (2)`, ` (3)`, ... while keeping the total length <= 40 chars.
- */
 export function makeUniqueDefaultPresetName(
 	baseName: string,
 	existing: readonly SavedFilterPreset[],
@@ -311,11 +281,6 @@ function clampCodeUnits(text: string, maxLength: number): string {
 	return acc;
 }
 
-/**
- * List all saved filter presets from `browser.storage.local`, newest
- * `updatedAt` first (breaking ties by `createdAt` descending). Filters
- * malformed or invalid records defensively and re-derives `summary` from `url`.
- */
 export async function listFilterPresets(): Promise<SavedFilterPreset[]> {
 	const stored = await browser.storage.local.get(FILTER_PRESETS_KEY);
 	const raw = stored[FILTER_PRESETS_KEY];
@@ -333,9 +298,6 @@ export async function listFilterPresets(): Promise<SavedFilterPreset[]> {
 	return sortPresetsNewestFirst(presets);
 }
 
-/**
- * Find a saved preset matching `rawUrl` by canonical filter key.
- */
 export async function findPresetByUrl(
 	rawUrl: string,
 	presets?: readonly SavedFilterPreset[],
@@ -350,12 +312,6 @@ export async function findPresetByUrl(
 	);
 }
 
-/**
- * Serialized mutation RPC protocol between extension contexts (content scripts,
- * popup) and the single background service worker writer. Routing every write
- * through one promise queue in `background.ts` prevents lost updates and keeps
- * duplicate-URL / unique-name checks atomic across tabs and the popup.
- */
 export type FilterPresetMutationRequest =
 	| {
 			type: "filterPresets:save";
@@ -414,11 +370,6 @@ export function isFilterPresetMutationRequest(
 	);
 }
 
-/**
- * Execute a preset mutation locally inside this context's serialized queue.
- * Called directly by `background.ts` as the sole cross-context writer, and used
- * as the serialized fallback in unit tests where no background listener exists.
- */
 export function executeFilterPresetMutation(
 	request: FilterPresetMutationRequest,
 ): Promise<FilterPresetMutationResult> {
@@ -473,8 +424,6 @@ async function dispatchPresetMutation<R extends FilterPresetMutationResult>(
 				if (response.ok) return response.result as R;
 				throw new Error(response.error);
 			}
-			// `undefined` means no runtime listener handled the message (e.g. unit
-			// tests running with fakeBrowser without background.ts registered).
 		} catch (error) {
 			if (!isMissingReceiverError(error)) {
 				throw error;
@@ -484,11 +433,6 @@ async function dispatchPresetMutation<R extends FilterPresetMutationResult>(
 	return (await executeFilterPresetMutation(request)) as R;
 }
 
-/**
- * Save a new filter preset to `browser.storage.local`.
- * Validates and canonicalizes `url`, rejects duplicate canonical URLs, validates
- * an explicit `name` (or auto-generates a unique default name when omitted).
- */
 export function saveFilterPreset(input: {
 	name?: string;
 	url: string;
@@ -555,9 +499,6 @@ async function saveFilterPresetLocal(input: {
 	return { ok: true, preset };
 }
 
-/**
- * Rename an existing saved filter preset and bump its `updatedAt`.
- */
 export function renameFilterPreset(
 	id: string,
 	name: string,
@@ -606,10 +547,6 @@ async function renameFilterPresetLocal(
 	return { ok: true, preset: updated };
 }
 
-/**
- * Update an existing saved filter preset's URL, summary, and `updatedAt`.
- * Rejects if the normalized URL duplicates a different preset.
- */
 export function updateFilterPresetUrl(
 	id: string,
 	rawUrl: string,
@@ -675,10 +612,6 @@ async function updateFilterPresetUrlLocal(
 	return { ok: true, preset: updated };
 }
 
-/**
- * Permanently delete a saved filter preset by `id`.
- * Returns `true` if a preset was removed, `false` if not found.
- */
 export function deleteFilterPreset(id: string): Promise<boolean> {
 	return dispatchPresetMutation<boolean>({
 		type: "filterPresets:delete",
@@ -836,10 +769,6 @@ function formatSortValue(rawValue: string): string {
 	return rawValue.trim().replace(/[_-]+/g, " ");
 }
 
-/**
- * Truncate text to at most `maxLength` UTF-16 code units without splitting
- * surrogate pairs, appending `…` when clipped.
- */
 function truncatePresetText(text: string, maxLength: number): string {
 	const trimmed = text.trim();
 	if (trimmed.length <= maxLength) return trimmed;

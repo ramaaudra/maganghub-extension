@@ -1,15 +1,3 @@
-/**
- * Indonesian relative-time helpers for the popup's Status Kuota display
- * ("terakhir dicek X lalu"). Pure and unit-testable.
- */
-
-/**
- * Format an elapsed milliseconds span as an Indonesian "X lalu" string.
- *   < 60s  → "baru saja"
- *   < 60m  → "X menit lalu"
- *   < 24h  → "X jam lalu"
- *   else   → "X hari lalu"
- */
 export function relativeTimeAgo(elapsedMs: number): string {
 	const seconds = Math.floor(elapsedMs / 1000);
 	if (seconds < 60) return "baru saja";
@@ -21,11 +9,6 @@ export function relativeTimeAgo(elapsedMs: number): string {
 	return `${days} hari lalu`;
 }
 
-/**
- * Format the gap between an ISO timestamp and `now` (default: current time) as
- * "terakhir dicek X lalu". Returns null if the timestamp is missing/invalid
- * (i.e. the Favorite has never been refreshed).
- */
 export function terakhirDicek(
 	iso: string | null | undefined,
 	now: number = Date.now(),

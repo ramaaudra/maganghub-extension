@@ -1,12 +1,6 @@
 import { expect, LIST_URL, serveFixture, test } from "./fixtures";
 import { openCard, openPopup } from "./pages/popup";
 
-// Issue #7 e2e: the trust layer — make the credential-free safety story
-// visible in the popup, and give each Favorite an "open official detail"
-// link so the user applies themselves on the real MagangHub site (never via
-// the extension, never via a third-party helper that would ask for the
-// SiapKerja password).
-
 test("the popup shows the creator attribution and support link in the footer", async ({
 	context,
 	extensionId,
@@ -64,8 +58,7 @@ test('each Favorite has an "open official detail" link to its MagangHub detail p
 }) => {
 	await serveFixture(page);
 	await page.goto(LIST_URL);
-	// Star all three favorites on the list so we can assert the link is
-	// present per-Favorite (not just on one).
+
 	const hosts = page.locator(".mh-lowongan-card .mh-favorite-host");
 	await hosts.nth(0).click();
 	await hosts.nth(1).click();
@@ -73,9 +66,6 @@ test('each Favorite has an "open official detail" link to its MagangHub detail p
 
 	const popup = await openPopup(context, extensionId);
 
-	// Each favorited card must carry its own "Buka di MagangHub" link, with the
-	// correct detail URL, target=_blank, and rel~=noopener. The three UUIDs
-	// match the first three cards in lowongan-list.html.
 	const cards = [
 		{
 			uuid: "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
@@ -91,15 +81,13 @@ test('each Favorite has an "open official detail" link to its MagangHub detail p
 		},
 	];
 	for (const c of cards) {
-		// The exit link lives in the card's expanded tray with the other actions;
-		// the resting card is reading only. Every Favorite must still have its own.
+
 		const card = await openCard(popup, c.uuid);
 		const link = card.getByRole("link", { name: /Buka di MagangHub/i });
 		await expect(link).toBeVisible();
 		await expect(link).toHaveAttribute("href", c.href);
 		await expect(link).toHaveAttribute("target", "_blank");
-		// `rel` must include noopener (MV3 popups opening new tabs — defense in
-		// depth against reverse tabnabbing, and avoids leaking window.opener).
+
 		await expect(link).toHaveAttribute("rel", /noopener/);
 	}
 });

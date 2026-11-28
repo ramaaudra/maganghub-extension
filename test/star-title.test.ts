@@ -18,7 +18,6 @@ describe("composeStarTitle", () => {
 	});
 
 	it("uses the off-label when composing an unfilled star", () => {
-		// Callers pass the already-chosen label; the helper does not know filled.
 		expect(composeStarTitle("Tandai sebagai favorit", "should not show")).toBe(
 			"Tandai sebagai favorit — should not show",
 		);

@@ -3,25 +3,6 @@ import path from "node:path";
 import { expect, test } from "./fixtures";
 import { expandCard, favoriteCard, openCard, openPopup } from "./pages/popup";
 
-// Issue #5 e2e: refresh Status Kuota from fixture detail HTML.
-//
-// Three favorites are starred on the list fixture, then "Segarkan semua" asks
-// the background to refresh each. The background spins up the offscreen
-// document (ADR-0005), which fetches each detail URL and parses it.
-//
-// Playwright cannot intercept fetches issued from an MV3 offscreen document
-// (it isn't tracked as a context page), so live-network refreshes would hit
-// Cloudflare and be flaky. Instead the e2e stages per-UUID fixture responses
-// under `__testDetailFixtures` in storage; the background (which can read
-// chrome.storage, unlike the offscreen) fronts the seam and passes the staged
-// body in the fetchAndParse message. Production never sets that key. This
-// exercises the full popup → background → offscreen → parse → liveStatus →
-// popup pipeline deterministically against fixture HTML for the quota states:
-//   - open UUID       → lowongan-detail-open.html        (200) → Kuota belum penuh
-//   - closed UUID     → lowongan-detail-closed.html      (200, no apply btn) → Kuota belum penuh
-//   - kuota-full UUID → lowongan-detail-kuota-full.html  (200, no apply btn) → Kuota penuh
-// A dedicated test below also covers the HTTP 404 as a refresh failure.
-
 const LIST_URL = "https://maganghub.kemnaker.go.id/magang-nasional/lowongan";
 
 const UUID_OPEN = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
@@ -38,21 +19,15 @@ const kuotaFullHtml = () => readFixture("lowongan-detail-kuota-full.html");
 const missingPelamarHtml =
 	'<!doctype html><html><body><h1>Magang Data Analyst</h1><div class="flex items-center justify-between text-sm"><span class="text-muted-foreground">Kuota</span><span class="font-semibold">50 orang</span></div><span class="mh-badge">Batch 1 · 2026</span></body></html>';
 
-// `chrome` exists in the extension page context where `popup.evaluate` runs;
-// declare a minimal shape so the evaluate bodies typecheck without @types/chrome.
 declare const chrome: {
 	storage: { local: { set(value: Record<string, unknown>): Promise<void> } };
 };
 
-/** Route the list page to the list fixture (the list page IS a tracked page,
- *  so context.route intercepts its navigation + asset loads). */
 async function routeList(
 	context: import("@playwright/test").BrowserContext,
 ): Promise<void> {
 	await context.route("https://maganghub.kemnaker.go.id/**", (route) => {
-		// The detail pages are never navigated to in these tests — only fetched by
-		// the offscreen, which bypasses route interception. Fulfill anything else
-		// (the list page + its images) with the list fixture.
+
 		return route.fulfill({
 			status: 200,
 			contentType: "text/html; charset=utf-8",
@@ -61,7 +36,6 @@ async function routeList(
 	});
 }
 
-/** Stage per-UUID fixture responses for the offscreen test seam. */
 async function stageFixtures(
 	popup: import("@playwright/test").Page,
 	fixtures: Record<string, { status: number; body: string }>,
@@ -141,7 +115,6 @@ test("refresh all computes Status Kuota from fixture detail HTML", async ({
 		[UUID_KUOTA_FULL]: { status: 200, body: kuotaFullHtml() },
 	});
 
-	// Before refresh: no quota result yet (never refreshed → lastChecked null).
 	await expect(
 		popup.getByText("Kuota belum penuh", { exact: true }),
 	).toHaveCount(0);
@@ -153,8 +126,6 @@ test("refresh all computes Status Kuota from fixture detail HTML", async ({
 	const closedRow = favoriteCard(popup, UUID_CLOSED);
 	const fullRow = favoriteCard(popup, UUID_KUOTA_FULL);
 
-	// The Status Kuota chip is on the resting card — a refresh-all must be
-	// readable without opening anything, which is the whole point of the button.
 	await expect(
 		openRow.getByText("Kuota belum penuh", { exact: true }),
 	).toBeVisible();
@@ -163,14 +134,10 @@ test("refresh all computes Status Kuota from fixture detail HTML", async ({
 	).toBeVisible();
 	await expect(fullRow.getByText("Kuota penuh", { exact: true })).toBeVisible();
 
-	// Resting-state labels stay inside the signal strip. The flex contract is
-	// min-width: 0 on seats + shrink-0 on the status group, so a full quota
-	// never pushes text outside the card or clips the badge.
 	for (const row of [openRow, closedRow, fullRow]) {
 		await expectSignalStripToFit(row);
 	}
 
-	// Live seats replace the "saat disimpan" snapshot reading on the same line.
 	await expect(openRow.locator("[data-signal-strip]")).toContainText(
 		"12 dari 50",
 	);
@@ -178,8 +145,6 @@ test("refresh all computes Status Kuota from fixture detail HTML", async ({
 		"saat disimpan",
 	);
 
-	// "terakhir dicek …" is provenance for the numbers above it, so it reads in
-	// the expanded tray rather than competing with them on the resting row.
 	for (const row of [openRow, closedRow]) {
 		await expandCard(row);
 		await expect(row.getByText(/terakhir dicek/)).toBeVisible();
@@ -282,7 +247,6 @@ test('a failed refresh (non-gone HTTP) shows "refresh gagal" with no data loss',
 	const card = await openCard(popup, UUID_OPEN);
 	await card.getByRole("button", { name: "Segarkan Status Kuota" }).click();
 
-	// The refresh failed → "Refresh gagal" badge, and the snapshot is still shown.
 	await expect(
 		card.getByText("Refresh gagal", { exact: true }).first(),
 	).toBeVisible();
@@ -306,6 +270,5 @@ test("a removed Lowongan (HTTP 404) shows refresh failure", async ({
 	const card = await openCard(popup, UUID_CLOSED);
 	await card.getByRole("button", { name: "Segarkan Status Kuota" }).click();
 
-	// A 404 cannot tell us the Kemnaker registration-window state.
 	await expect(card.getByText("Refresh gagal", { exact: true })).toBeVisible();
 });

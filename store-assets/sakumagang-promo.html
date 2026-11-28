@@ -6,16 +6,6 @@
     <meta name="color-scheme" content="light" />
     <title>SakuMagang - Chrome Web Store promo tile</title>
     <style>
-      /*
-       * Standalone Chrome Web Store small promo tile.
-       *
-       * The palette, type hierarchy, sharp geometry, and Route mark are taken
-       * from SakuMagang's Field Notebook design system. This file deliberately
-       * has no external fonts, stylesheets, scripts, or image dependencies so
-       * it can be opened and captured as-is at exactly 440x280. On a desktop
-       * viewport, the same composition is enlarged 3x for a sharper manual
-       * capture while preserving the exact 11:7 ratio.
-       */
       :root {
         --paper: #f4f3ed;
         --paper-bright: #ffffff;
@@ -311,11 +301,6 @@
         line-height: 1;
       }
 
-      /*
-       * Full-size capture mode: 1320x840 is exactly 3x 440x280.
-       * Keeping the artwork authored at the canonical tile size means the
-       * screenshot can be reduced without changing its composition.
-       */
       @media screen and (min-width: 1000px) {
         html,
         body {
@@ -355,7 +340,6 @@
   <body>
     <main class="artboard" aria-label="SakuMagang promotional image">
       <header class="brand-row">
-        <!-- Exact canonical Route mark from src/public/icon/route.svg. -->
         <svg
           class="route-mark"
           viewBox="0 0 100 100"

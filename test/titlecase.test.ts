@@ -12,8 +12,6 @@ describe("isAllCaps", () => {
 	});
 
 	it("is false for strings with no cased letters at all", () => {
-		// A digits/punctuation-only string has nothing to repair; treating it as
-		// "all caps" would send it through the token caser for no reason.
 		expect(isAllCaps("2026")).toBe(false);
 		expect(isAllCaps("---")).toBe(false);
 		expect(isAllCaps("")).toBe(false);
@@ -34,8 +32,6 @@ describe("titleCase", () => {
 	});
 
 	it("leaves already-cased strings completely alone", () => {
-		// The repair targets shouting, not case normalization in general. A title
-		// the author cased themselves is their call.
 		expect(titleCase("Magang Data Analyst")).toBe("Magang Data Analyst");
 		expect(titleCase("Magang UI/UX Designer")).toBe("Magang UI/UX Designer");
 		expect(titleCase("iOS Developer")).toBe("iOS Developer");
@@ -80,8 +76,6 @@ describe("titleCase", () => {
 	});
 
 	it("preserves the original whitespace runs", () => {
-		// The snapshot is captured off page markup; a double space or newline in
-		// the source must not be silently collapsed by a display helper.
 		expect(titleCase("PERAWAT  KESEHATAN")).toBe("Perawat  Kesehatan");
 		expect(titleCase("PERAWAT\nKESEHATAN")).toBe("Perawat\nKesehatan");
 	});

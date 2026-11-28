@@ -51,7 +51,6 @@ let deleteTriggerButton = $state<HTMLButtonElement | null>(null);
 let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
 
 $effect.pre(() => {
-	// Reset transient confirmation/error states if the card's identity changes.
 	preset.id;
 	confirmDelete = false;
 	updateError = null;

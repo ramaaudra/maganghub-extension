@@ -1,12 +1,3 @@
-/**
- * Active webpage tab resolution for the popup's Filter tab (issue #24).
- *
- * Uses only `browser.tabs.query` without the `"tabs"` permission: Chrome
- * automatically populates `tab.url` for tabs matching `host_permissions`
- * (`https://maganghub.kemnaker.go.id/*`) and leaves `url` undefined for all
- * other origins.
- */
-
 export type ActiveWebpageTab = {
 	id?: number;
 	url?: string;
@@ -26,11 +17,6 @@ function isExtensionPageUrl(url: string | undefined): boolean {
 	);
 }
 
-/**
- * Pure selector used when `popup.html` itself is the active tab (for example,
- * opened in a regular tab during Playwright E2E tests or manual debugging).
- * Picks the most recently accessed non-extension tab in the current window.
- */
 export function pickFallbackWebpageTab(
 	windowTabs: readonly TabLike[],
 	excludeTabId?: number,
@@ -53,9 +39,6 @@ export function pickFallbackWebpageTab(
 	return { id: target.id, url: target.url };
 }
 
-/**
- * Resolve the webpage tab the user is currently viewing.
- */
 export async function resolveActiveWebpageTab(): Promise<ActiveWebpageTab | null> {
 	try {
 		const activeTabs = await browser.tabs.query({
@@ -65,8 +48,6 @@ export async function resolveActiveWebpageTab(): Promise<ActiveWebpageTab | null
 		const activeTab = activeTabs[0] as TabLike | undefined;
 		if (!activeTab) return null;
 
-		// Chrome may omit `url` when the extension cannot read the active tab's
-		// origin. Treat that as unknown and fall back to another tab with a URL.
 		if (activeTab.url && !isExtensionPageUrl(activeTab.url)) {
 			return { id: activeTab.id, url: activeTab.url };
 		}

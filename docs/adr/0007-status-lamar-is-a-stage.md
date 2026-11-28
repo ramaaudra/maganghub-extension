@@ -28,3 +28,7 @@ D2 left open whether the pre-application state is a stage or "no stage set". We 
 
 - The popup stage selector (issue #15) is the safety net for the later detail-page stage card (issue #20, D4): stages stay settable from the popup even if the detail-page mount point breaks.
 - A2 (list-card stage chip), B2 (stage-first sort), and C4 (per-Penyelenggara stage summary) all read `statusLamar` values that do not exist until this lands — C2 is upstream of all three (D7, D9, D10).
+
+On the detail page, the stage card is an extension-owned tracker placed after MagangHub's application-flow card and shown only for a saved Favorite. Selecting a stage on an unsaved Lowongan saves the Favorite first; a missing sidebar degrades injection health while leaving the popup selector available. Its light-DOM select remains reachable to browser automation and assistive technology, while the surrounding card keeps isolated styling and explicit SakuMagang attribution.
+
+Organizer group summaries place Favorites with no stage and Favorites at `Dilamar` in the active pre-interview count. `Interview`, `Diterima`, and `Ditolak` each have separate counts; this summary is derived from the manual Status Lamar value and never infers application progress from the site.

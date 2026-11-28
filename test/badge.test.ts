@@ -45,7 +45,6 @@ describe("countsAsUnseenChange / countUnseenChanges", () => {
 			kuota: 5,
 			pelamar: 2,
 		},
-		// The change was observed at this refresh; frozen across later no-change refreshes.
 		changedAt: "2026-01-05T12:00:00Z",
 	});
 	const unchanged = makeFavorite("u2", {
@@ -80,10 +79,6 @@ describe("countsAsUnseenChange / countUnseenChanges", () => {
 	});
 
 	it("does not re-count an already-seen change on a later no-change refresh (#17)", () => {
-		// Change observed at T1 (changedAt frozen there). User opened popup at
-		// T2 (badge cleared). A refresh at T3 re-confirms the same numbers —
-		// lastChecked advances to T3 but changedAt stays T1, so the still-present
-		// change notice must NOT re-count as unseen.
 		const reconfirmed = makeFavorite("u9", {
 			status: "belum_penuh",
 			kuota: 5,
@@ -119,7 +114,6 @@ describe("popup last-opened storage + toolbar badge", () => {
 	it("paints and clears the toolbar badge via browser.action", async () => {
 		const setBadgeText = vi.fn(async () => {});
 		const setBadgeBackgroundColor = vi.fn(async () => {});
-		// fake-browser may not ship action; stub the surface B1 uses.
 		(browser as unknown as { action: unknown }).action = {
 			setBadgeText,
 			setBadgeBackgroundColor,
@@ -166,7 +160,6 @@ describe("popup last-opened storage + toolbar badge", () => {
 			uuid: "u-archived",
 			archivedAt: "2026-01-09T00:00:00Z",
 		};
-		// Same change that would count for an active Favorite, but archived.
 		expect(countsAsUnseenChange(archived, "2026-01-04T00:00:00Z")).toBe(false);
 		expect(
 			countUnseenChanges([activeChanged, archived], "2026-01-04T00:00:00Z"),

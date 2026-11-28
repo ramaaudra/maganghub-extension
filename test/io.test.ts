@@ -5,12 +5,6 @@ import type { FavoriteV1 } from "@/lib/migrations";
 import { getFavorite, listFavorites, setFavorite } from "@/lib/storage";
 import { type Favorite, SCHEMA_VERSION } from "@/lib/types";
 
-// The io module is pure-ish: export is a pure serializer, import writes through
-// storage.ts. We exercise both against the in-memory fake browser that the
-// vitest config wires up, so import round-trips through the real storage seam.
-
-// Isolation: the fake browser persists across tests in a file, so reset its
-// storage before every test (mirrors storage.test.ts).
 beforeEach(() => {
 	fakeBrowser.reset();
 });
@@ -58,7 +52,7 @@ describe("exportFavorites", () => {
 		expect(file.exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 		expect(file.count).toBe(2);
 		expect(file.favorites).toHaveLength(2);
-		// Exported records are exactly the stored Favorites (current schema).
+
 		const uuids = file.favorites.map((f) => f.uuid).sort();
 		expect(uuids).toEqual([a.uuid, b.uuid]);
 	});
@@ -78,7 +72,6 @@ describe("importFavorites", () => {
 		await setFavorite(b);
 		const file = await exportFavorites();
 
-		// Wipe the store, then import into it.
 		await browser.storage.local.clear();
 		const result = await importFavorites(file);
 
@@ -86,14 +79,14 @@ describe("importFavorites", () => {
 		expect(result.warnings).toEqual([]);
 		const after = await listFavorites();
 		expect(after.map((f) => f.uuid).sort()).toEqual([a.uuid, b.uuid]);
-		// The imported records match the originals field-for-field.
+
 		const restored = await getFavorite(a.uuid);
 		expect(restored).toMatchObject({
 			uuid: a.uuid,
 			catatan: a.catatan,
 			savedSnapshot: a.savedSnapshot,
 		});
-		expect(restored?.statusLamar).toBe(a.statusLamar); // undefined round-trips
+		expect(restored?.statusLamar).toBe(a.statusLamar);
 	});
 
 	it("migrates an old-schema (v1) file up to the current schema on import", async () => {
@@ -110,12 +103,12 @@ describe("importFavorites", () => {
 		expect(result.imported).toBe(1);
 		const migrated = await getFavorite(v1.uuid);
 		expect(migrated?.schemaVersion).toBe(SCHEMA_VERSION);
-		expect(migrated?.catatan).toBe(""); // v1→v2 default
-		expect(migrated?.statusLamar).toBeUndefined(); // v1→v2 not_applied → v3→v4 no stage
+		expect(migrated?.catatan).toBe("");
+		expect(migrated?.statusLamar).toBeUndefined();
 		expect(migrated?.liveStatus).toEqual({
 			status: "unknown",
 			lastChecked: null,
-		}); // v2→v3 default
+		});
 		expect(migrated?.savedSnapshot).toEqual(v1.savedSnapshot);
 	});
 
@@ -162,13 +155,12 @@ describe("importFavorites", () => {
 	});
 
 	it("merge: local is authoritative on conflict — imported record does NOT overwrite a local Favorite's snapshot/savedAt", async () => {
-		// Local has the favorite with a newer savedAt + edited catatan.
+
 		const local = baseFavorite("e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8091", "Local");
 		local.catatan = "catatan lokal";
 		local.savedAt = "2026-06-01T00:00:00Z";
 		await setFavorite(local);
 
-		// Imported copy of the same UUID is older and has different data.
 		const importedCopy = baseFavorite(local.uuid, "Imported Different");
 		importedCopy.catatan = "catatan impor";
 		importedCopy.savedAt = "2025-01-01T00:00:00Z";
@@ -181,16 +173,16 @@ describe("importFavorites", () => {
 
 		const result = await importFavorites(file);
 
-		expect(result.imported).toBe(0); // already exists → not a new add
+		expect(result.imported).toBe(0);
 		const after = await getFavorite(local.uuid);
-		// Local snapshot + savedAt win.
+
 		expect(after?.savedSnapshot.title).toBe("Local");
 		expect(after?.savedAt).toBe("2026-06-01T00:00:00Z");
-		expect(after?.catatan).toBe("catatan lokal"); // local catatan kept
+		expect(after?.catatan).toBe("catatan lokal");
 	});
 
 	it("merge: imported Catatan/Status Lamar fill only when local is empty", async () => {
-		// Local favorite exists with empty catatan and no stage.
+
 		const local = baseFavorite(
 			"f6a7b8c9-d0e1-4f2a-3b4c-5d6e7f8091a2",
 			"Local Empty",
@@ -199,7 +191,6 @@ describe("importFavorites", () => {
 		local.statusLamar = undefined;
 		await setFavorite(local);
 
-		// Imported copy carries a catatan + a stage.
 		const importedCopy = baseFavorite(local.uuid, "Local Empty");
 		importedCopy.catatan = "catatan impor";
 		importedCopy.statusLamar = "dilamar";
@@ -213,8 +204,8 @@ describe("importFavorites", () => {
 		await importFavorites(file);
 
 		const after = await getFavorite(local.uuid);
-		expect(after?.catatan).toBe("catatan impor"); // local was empty → filled
-		expect(after?.statusLamar).toBe("dilamar"); // local had no stage → filled
+		expect(after?.catatan).toBe("catatan impor");
+		expect(after?.statusLamar).toBe("dilamar");
 	});
 
 	it("merge: a local stage is authoritative — an imported stage does NOT overwrite it", async () => {
@@ -226,7 +217,7 @@ describe("importFavorites", () => {
 		await setFavorite(local);
 
 		const importedCopy = baseFavorite(local.uuid, "Local Stage");
-		importedCopy.statusLamar = "ditolak"; // a different stage
+		importedCopy.statusLamar = "ditolak";
 		const file: ExportFile = {
 			schemaVersion: SCHEMA_VERSION,
 			exportedAt: "2025-01-01T00:00:00Z",
@@ -237,7 +228,7 @@ describe("importFavorites", () => {
 		await importFavorites(file);
 
 		const after = await getFavorite(local.uuid);
-		expect(after?.statusLamar).toBe("interview"); // local stage wins
+		expect(after?.statusLamar).toBe("interview");
 	});
 
 	it("merge: an imported archive fills a local active record (archivedAt null → timestamp)", async () => {
@@ -245,7 +236,7 @@ describe("importFavorites", () => {
 			"69b8c9d0-e1f2-4a3b-4c5d-6e7f8091a2b8",
 			"Local Active",
 		);
-		await setFavorite(local); // archivedAt: null by default
+		await setFavorite(local);
 
 		const importedCopy = baseFavorite(local.uuid, "Local Active");
 		importedCopy.archivedAt = "2026-02-03T00:00:00Z";
@@ -259,7 +250,7 @@ describe("importFavorites", () => {
 		await importFavorites(file);
 
 		const after = await getFavorite(local.uuid);
-		expect(after?.archivedAt).toBe("2026-02-03T00:00:00Z"); // local was active → archive action imported
+		expect(after?.archivedAt).toBe("2026-02-03T00:00:00Z");
 	});
 
 	it("merge: an import never un-archives a locally-archived record", async () => {
@@ -271,7 +262,7 @@ describe("importFavorites", () => {
 		await setFavorite(local);
 
 		const importedCopy = baseFavorite(local.uuid, "Local Archived");
-		importedCopy.archivedAt = null; // import claims active
+		importedCopy.archivedAt = null;
 		const file: ExportFile = {
 			schemaVersion: SCHEMA_VERSION,
 			exportedAt: "2025-01-01T00:00:00Z",
@@ -282,7 +273,7 @@ describe("importFavorites", () => {
 		await importFavorites(file);
 
 		const after = await getFavorite(local.uuid);
-		expect(after?.archivedAt).toBe("2026-02-01T00:00:00Z"); // local archive wins
+		expect(after?.archivedAt).toBe("2026-02-01T00:00:00Z");
 	});
 
 	it("imports a v3 file: applied migrates to dilamar, not_applied to no stage", async () => {
@@ -328,7 +319,7 @@ describe("importFavorites", () => {
 	});
 
 	it("merge: imported liveStatus is dropped — local liveStatus is kept (re-derived by refresh)", async () => {
-		// Local favorite has a real liveStatus from a refresh.
+
 		const local = baseFavorite(
 			"07b8c9d0-e1f2-4a3b-4c5d-6e7f8091a2b3",
 			"Local Live",
@@ -342,7 +333,6 @@ describe("importFavorites", () => {
 		};
 		await setFavorite(local);
 
-		// Imported copy carries a DIFFERENT liveStatus (stale, from another device).
 		const importedCopy = baseFavorite(local.uuid, "Local Live");
 		importedCopy.liveStatus = {
 			status: "penuh",
@@ -358,7 +348,7 @@ describe("importFavorites", () => {
 		await importFavorites(file);
 
 		const after = await getFavorite(local.uuid);
-		// Local liveStatus is authoritative; imported liveStatus is discarded.
+
 		expect(after?.liveStatus.status).toBe("belum_penuh");
 		expect(after?.liveStatus.lastChecked).toBe("2026-06-01T00:00:00Z");
 	});
@@ -388,16 +378,15 @@ describe("importFavorites", () => {
 		const file: ExportFile = {
 			schemaVersion: SCHEMA_VERSION,
 			exportedAt: "2025-01-01T00:00:00Z",
-			count: 99, // lies
+			count: 99,
 			favorites: [fresh],
 		};
 
 		const result = await importFavorites(file);
 
-		// The favorite is still imported despite the bad count.
 		expect(result.imported).toBe(1);
 		expect(await getFavorite(fresh.uuid)).toBeDefined();
-		// A warning surfaces the mismatch.
+
 		expect(
 			result.warnings.some((w) => /99.*1|1.*99|tidak cocok/i.test(w)),
 		).toBe(true);

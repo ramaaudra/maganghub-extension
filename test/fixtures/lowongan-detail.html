@@ -4,46 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Magang Data Analyst — MagangHub</title>
-    <!--
-      CONFIRMED structure (recorded via camofox — issue #10), verified across
-      three live Lowongan. Hand-written rather than dumped: the live page is
-      ~141 KB of Next.js hydration payload, which asserts nothing about what
-      matters and would commit a real organizer's listing to the repo.
-
-      The page keeps a Lowongan's IDENTITY and its NUMBERS in disjoint subtrees:
-
-        div.flex.flex-col.sm:flex-row.items-start.gap-5   ← header block
-        ├─ div.w-16.h-16 …                                 ← organizer logo
-        ├─ div.flex-1                                      ← badge, h1, organizer
-        └─ div.flex.gap-2.self-start                       ← share cluster
-
-      …while Lokasi/Kuota/Pelamar render as label/value rows in the SIDEBAR:
-
-        div.flex.items-center.justify-between.text-sm
-          <span class="text-muted-foreground">LABEL</span>
-          <span class="font-semibold">VALUE</span>
-
-      There is no <main> and no <article> on the live page, and none of the
-      `.mh-lowongan-*` field classes exist here (they are list-card naming).
-      The favorite toggle mounts as the second child of the share cluster.
-
-      "Lowongan Serupa" renders the same `.mh-lowongan-card` elements the list
-      page uses, each wrapped in a UUID-bearing anchor — they star like list
-      cards (issue #10).
-
-      The Lowongan's own UUID is not in this markup — it comes from the URL this
-      fixture is served at (FIRST_DETAIL_URL, whose UUID matches the first card
-      in lowongan-list.html), which is what lets e2e assert state sync between
-      the list star and the detail toggle.
-    -->
   </head>
   <body>
     <div id="__next">
       <div class="min-h-screen flex flex-col">
         <div class="flex-1">
-          <!-- Page chrome above the header: the live page's call-centre bar
-               puts an <img> before the organizer logo, which is why snapshot
-               extraction must scope the logo lookup to the header block. -->
           <div class="border-b bg-muted/40">
             <div class="mh-container py-2 text-sm">
               <img src="/icons/phone_primary.svg" alt="phone_primary.svg" width="16" height="16" />
@@ -125,12 +90,6 @@
                 </section>
               </div>
 
-              <!-- Sidebar: MagangHub's own "Alur Lamaran" pipeline (recon §4b),
-                   the info rows the snapshot and the refresh parser both read,
-                   plus the apply CTA (its presence is the `open` signal —
-                   ADR-0006). The extension's Status Lamar stage card mounts as
-                   the LAST child of this sidebar (issue #20 / D3), furthest
-                   from "Alur Lamaran". -->
               <div class="space-y-5 order-1 lg:order-2">
                 <div class="bg-white border border-border rounded-2xl p-6">
                   <h3 class="text-base font-semibold mb-4">Alur Lamaran</h3>
@@ -211,15 +170,9 @@
               </div>
             </div>
 
-            <!-- "Lowongan Serupa": the same card markup the list page renders,
-                 each wrapped in a UUID-bearing anchor. These get stars too. -->
             <section class="mt-10">
               <h2 class="text-lg font-semibold mb-3">Lowongan Serupa</h2>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <!-- Serupa cards use the same live badge pills as the list so the
-                     urgency signal (issue #16) fires here too. Invented title/
-                     organizer classes stay as a degradation path for extract;
-                     the badges are the real ones. -->
                 <a
                   class="group block h-full"
                   href="/magang-nasional/lowongan/magang-ui-designer-d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f70"
