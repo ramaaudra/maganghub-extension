@@ -514,6 +514,106 @@ test("closing a popup with a focused, unedited Catatan never overwrites a newer 
 	).toHaveValue("catatan baru dari popup kedua");
 });
 
+test("delayed Catatan save response in A → B → A sequence does not drop the final A edit", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
+
+	const popup = await openPopup(context, extensionId);
+	await popup.evaluate(() => {
+		const g = globalThis as unknown as {
+			browser: {
+				runtime: {
+					sendMessage: (message: unknown) => Promise<unknown>;
+				};
+			};
+			__catatanSent?: string[];
+			__releaseFirstA?: () => void;
+		};
+		g.__catatanSent = [];
+		const original = g.browser.runtime.sendMessage.bind(g.browser.runtime);
+		let heldFirstA = false;
+		g.browser.runtime.sendMessage = (message: unknown) => {
+			const msg = message as { type?: string; catatan?: string } | null;
+			if (msg?.type === "favorites:setCatatan") {
+				g.__catatanSent?.push(msg.catatan ?? "");
+				if (!heldFirstA && msg.catatan === "A") {
+					heldFirstA = true;
+					const pending = original(message);
+					return new Promise((resolve, reject) => {
+						g.__releaseFirstA = () => {
+							pending.then(resolve, reject);
+						};
+					});
+				}
+			}
+			return original(message);
+		};
+	});
+
+	const card = await openCard(popup, FIRST_UUID);
+	const textarea = card.getByPlaceholder("Kenapa lowongan ini?");
+
+	// 1. Edit to "A" and flush — response is held.
+	await textarea.fill("A");
+	await textarea.blur();
+	await expect
+		.poll(() =>
+			popup.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A"]);
+
+	// 2. While first "A" response is still pending, edit to "B" and flush.
+	await textarea.fill("B");
+	await textarea.blur();
+	await expect
+		.poll(() =>
+			popup.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A", "B"]);
+
+	// 3. Edit back to "A" while staying focused (debounce timer pending), then
+	//    immediately release the stale response from the first "A" write.
+	await textarea.fill("A");
+	await popup.evaluate(() => {
+		(
+			globalThis as unknown as { __releaseFirstA?: () => void }
+		).__releaseFirstA?.();
+	});
+
+	// The stale response for the first "A" must not clear dirty state; the final
+	// "A" revision must still be sent and persisted after "B".
+	await expect
+		.poll(() =>
+			popup.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A", "B", "A"]);
+	await expect(card.locator('[data-catatan-status="saved"]')).toBeVisible();
+	await popup.close();
+
+	const reopened = await openPopup(context, extensionId);
+	const reopenedCard = await openCard(reopened, FIRST_UUID);
+	await expect(
+		reopenedCard.getByPlaceholder("Kenapa lowongan ini?"),
+	).toHaveValue("A");
+});
+
 test("rapid star toggles serialize cleanly without losing updates (#35)", async ({
 	page,
 }) => {

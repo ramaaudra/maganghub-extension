@@ -68,12 +68,13 @@ let catatanDraft = $state("");
 let savedFlash = $state(false);
 let saveFlashTimer: ReturnType<typeof setTimeout> | undefined;
 let catatanSaveTimer: ReturnType<typeof setTimeout> | undefined;
-/** True only after user input in this textarea until that edit finishes saving.
- *  Focusing without editing leaves this false so teardown never overwrites a
- *  newer Catatan saved from another popup view. */
+/** True only after user input in this textarea until the latest edit revision
+ *  finishes saving. Focusing without editing leaves this false so teardown
+ *  never overwrites a newer Catatan saved from another popup view. */
 let catatanEdited = $state(false);
+let catatanRevision = 0;
+let lastDispatchedRevision = 0;
 let catatanWritesInFlight = 0;
-let lastDispatchedCatatan: string | null = null;
 let lastSyncedCatatan: string | undefined;
 /** One-shot flash when live seats/status land after a refresh the user ran. */
 let signalFlash = $state(false);
@@ -92,18 +93,19 @@ $effect.pre(() => {
 	lastSyncedCatatan = incoming;
 	if (catatanEdited || catatanWritesInFlight > 0) return;
 	catatanDraft = incoming;
-	lastDispatchedCatatan = null;
 });
 
 const catatanDirty = $derived(
-	catatanEdited && catatanDraft !== favorite.catatan,
+	catatanEdited &&
+		(catatanDraft !== favorite.catatan || catatanWritesInFlight > 0),
 );
 
 function onCatatanInput(event: Event): void {
 	const nextValue = (event.currentTarget as HTMLTextAreaElement).value;
 	catatanDraft = nextValue;
+	catatanRevision += 1;
 	catatanEdited =
-		nextValue !== favorite.catatan || lastDispatchedCatatan !== null;
+		nextValue !== favorite.catatan || catatanWritesInFlight > 0;
 	clearTimeout(catatanSaveTimer);
 	if (!catatanEdited) {
 		catatanSaveTimer = undefined;
@@ -170,18 +172,19 @@ async function saveCatatan(): Promise<void> {
 	clearTimeout(catatanSaveTimer);
 	catatanSaveTimer = undefined;
 	if (!catatanEdited) return;
+	const revision = catatanRevision;
 	const draft = catatanDraft;
-	if (draft === favorite.catatan && lastDispatchedCatatan === null) {
+	if (draft === favorite.catatan && catatanWritesInFlight === 0) {
 		catatanEdited = false;
 		return;
 	}
-	if (draft === lastDispatchedCatatan) return;
+	if (revision === lastDispatchedRevision) return;
 	const uuid = favorite.uuid;
-	lastDispatchedCatatan = draft;
+	lastDispatchedRevision = revision;
 	catatanWritesInFlight += 1;
 	try {
 		await setCatatan(uuid, draft);
-		if (catatanDraft === draft) {
+		if (catatanRevision === revision) {
 			catatanEdited = false;
 			savedFlash = true;
 			clearTimeout(saveFlashTimer);
@@ -189,11 +192,13 @@ async function saveCatatan(): Promise<void> {
 				savedFlash = false;
 			}, 1500);
 		}
+	} catch (error) {
+		if (lastDispatchedRevision === revision) {
+			lastDispatchedRevision = 0;
+		}
+		throw error;
 	} finally {
 		catatanWritesInFlight -= 1;
-		if (catatanWritesInFlight === 0 && catatanDraft === draft) {
-			lastDispatchedCatatan = null;
-		}
 	}
 }
 
