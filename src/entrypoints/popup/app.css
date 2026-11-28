@@ -262,7 +262,8 @@ body {
 	/* Full-bleed controls: a +2px offset would clip against the card edge or
 	 * the 360px panel wall, so their ring sits just inside instead. */
 	[data-favorite-toggle]:focus-visible,
-	[data-group-toggle]:focus-visible {
+	[data-group-toggle]:focus-visible,
+	[data-preset-open]:focus-visible {
 		outline-offset: -2px;
 	}
 }

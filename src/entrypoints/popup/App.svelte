@@ -19,6 +19,10 @@ import {
 import { Input } from "@/lib/components/ui/input";
 import { type SortKey, searchFavorites, sortFavorites } from "@/lib/filter";
 import {
+	listFilterPresets,
+	type SavedFilterPreset,
+} from "@/lib/filter-presets";
+import {
 	type GroupedItem,
 	groupFavorites,
 	shouldGroup,
@@ -34,8 +38,10 @@ import type { Favorite, StatusLamar } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import EmptyState from "./EmptyState.svelte";
 import FavoriteCard from "./FavoriteCard.svelte";
+import FilterTab from "./FilterTab.svelte";
 
 let favorites = $state<Favorite[]>([]);
+let presets = $state<SavedFilterPreset[]>([]);
 let loading = $state(true);
 /** UUIDs with a single-favorite refresh in flight. */
 let refreshing = $state<Set<string>>(new Set());
@@ -52,8 +58,11 @@ let pendingDeleteFocusIndex: number | null = null;
 let health = $state<HealthStatus>("ok");
 
 async function refresh(markOpened = false): Promise<void> {
-	favorites = await listFavorites();
-	health = await readHealth();
+	[favorites, presets, health] = await Promise.all([
+		listFavorites(),
+		listFilterPresets(),
+		readHealth(),
+	]);
 	loading = false;
 	if (pendingDeleteFocusIndex !== null) {
 		const targetIndex = pendingDeleteFocusIndex;
@@ -63,7 +72,9 @@ async function refresh(markOpened = false): Promise<void> {
 			"[data-favorite-toggle]",
 		);
 		const next = toggles[Math.min(targetIndex, toggles.length - 1)];
-		(next ?? document.querySelector<HTMLInputElement>("[data-favorite-search]"))?.focus();
+		(
+			next ?? document.querySelector<HTMLInputElement>("[data-favorite-search]")
+		)?.focus();
 	}
 	// B1: mark the browser-level open once. Storage changes while the popup is
 	// visible still clear the badge, but must not write the same bookkeeping key
@@ -175,7 +186,9 @@ function persistSortKey(tab: "aktif" | "arsip", key: SortKey): void {
 
 function onSortChange(event: Event): void {
 	sortKey = (event.currentTarget as HTMLSelectElement).value as SortKey;
-	persistSortKey(tab, sortKey);
+	if (tab === "aktif" || tab === "arsip") {
+		persistSortKey(tab, sortKey);
+	}
 }
 
 function onStageFilterChange(event: Event): void {
@@ -183,13 +196,15 @@ function onStageFilterChange(event: Event): void {
 	stageFilter = value === "" ? "" : (value as StatusLamar);
 }
 
-// ─── Aktif / Arsip tabs (ADR-0010) ──────────────────────────────────────────
+// ─── Aktif / Arsip / Filter tabs (ADR-0010, ADR-0014) ───────────────────────
 // Archive is a popup-only view concern: archivedAt !== null hides a Favorite
 // from the Aktif list without touching the star on MagangHub's page or the
-// stored data. The tab only decides which subset is searched/sorted/rendered;
-// `favorites` (the whole storage-backed set) stays canonical so a cross-tab
-// sync never clobbers the active tab.
-let tab = $state<"aktif" | "arsip">("aktif");
+// stored data. The third tab (Filter) houses saved MagangHub Lowongan search
+// URLs so the Aktif/Arsip Favorites header stays compact and uncluttered.
+type PopupTab = "aktif" | "arsip" | "filter";
+const TAB_ORDER: readonly PopupTab[] = ["aktif", "arsip", "filter"];
+
+let tab = $state<PopupTab>("aktif");
 const activeFavorites = $derived(
 	favorites.filter((f) => f.archivedAt === null),
 );
@@ -197,6 +212,7 @@ const archivedFavorites = $derived(
 	favorites.filter((f) => f.archivedAt !== null),
 );
 const archivedCount = $derived(archivedFavorites.length);
+const presetCount = $derived(presets.length);
 const tabFavorites = $derived(
 	tab === "aktif" ? activeFavorites : archivedFavorites,
 );
@@ -206,13 +222,12 @@ const tabFavorites = $derived(
  *  temporal-dead-zone error, not just a lint nit. */
 const refreshDisabled = $derived(refreshingAll || activeFavorites.length === 0);
 
-/** Switch tab, restoring that tab's own remembered sort instead of clobbering
- *  the user's choice (audit W4). A peek at the Arsip tab no longer discards
- *  an Aktif sort; each tab keeps its default (Aktif = savedAt, Arsip =
- *  archivedAt) until the user picks something, and the choice is remembered
- *  for the rest of the browser session. */
-async function selectTab(next: "aktif" | "arsip"): Promise<void> {
+/** Switch tab, restoring that Favorites tab's own remembered sort instead of
+ *  clobbering the user's choice (audit W4). Switching to Filter leaves the
+ *  Favorites sort keys intact in storage.session. */
+async function selectTab(next: PopupTab): Promise<void> {
 	tab = next;
+	if (next === "filter") return;
 	const stored = await browser.storage.session.get(sortStorageKey(next));
 	const key = stored[sortStorageKey(next)] as SortKey | undefined;
 	if (key) {
@@ -224,23 +239,23 @@ async function selectTab(next: "aktif" | "arsip"): Promise<void> {
 	}
 }
 
-/** ARIA APG tab keyboard model: Left/Right cycle, Home/End jump to the ends.
- *  Selection follows focus (both tabs render instantly from already-loaded
- *  state, so there is no cost to activating on arrow), and focus is moved to
- *  the newly selected tab so the roving tabindex and the DOM agree. */
+/** ARIA APG tab keyboard model: Left/Right cycle through all three tabs,
+ *  Home/End jump to Aktif / Filter. Selection follows focus and focus moves
+ *  after the roving tabindex updates. */
 function onTabKeydown(event: KeyboardEvent): void {
 	const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
 	if (!keys.includes(event.key)) return;
 	event.preventDefault();
-	const next =
+	const currentIndex = TAB_ORDER.indexOf(tab);
+	const next: PopupTab =
 		event.key === "Home"
-			? "aktif"
+			? TAB_ORDER[0]
 			: event.key === "End"
-				? "arsip"
-				: tab === "aktif"
-					? "arsip"
-					: "aktif";
-	selectTab(next);
+				? TAB_ORDER[TAB_ORDER.length - 1]
+				: event.key === "ArrowLeft"
+					? TAB_ORDER[(currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length]
+					: TAB_ORDER[(currentIndex + 1) % TAB_ORDER.length];
+	void selectTab(next);
 	// Wait for the roving tabindex to re-render before moving focus, or the
 	// target still has tabindex="-1" and the browser refuses it.
 	queueMicrotask(() => {
@@ -381,11 +396,10 @@ onDestroy(() => {
 const controlClass =
 	"h-8 rounded-none border border-border bg-muted px-2.5 text-xs md:text-xs text-foreground outline-none transition-[border-color] hover:border-foreground/30 focus-visible:border-ring";
 
-/** The Urutkan select, sitting on the same baseline as the tabs. Its 2px
- *  bottom border matches the tab indicator's weight so the row reads as one
- *  strip rather than two controls at different depths. */
+/** The Urutkan and Tahap selects, styled with the underline idiom and
+ *  permitted to wrap cleanly at 200% text resize inside the 360px shell. */
 const sortSelectClass =
-	"-mb-px max-w-[9.5rem] shrink-0 rounded-none border-0 border-b-2 border-transparent bg-transparent py-1 pl-1 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:border-b-ring focus-visible:text-foreground"; // impeccable-disable-line border-accent-on-rounded: --radius is 0rem system-wide (DESIGN.md "Sharp-Everywhere"), so there is no corner for this underline to clash with.
+	"min-w-0 max-w-full rounded-none border-0 border-b-2 border-transparent bg-transparent py-1 pl-0.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:border-b-ring focus-visible:text-foreground"; // impeccable-disable-line border-accent-on-rounded: --radius is 0rem system-wide (DESIGN.md "Sharp-Everywhere"), so there is no corner for this underline to clash with.
 
 /** Tab button classes — the underline IS the selected state, so the two tabs
  *  share everything but that line and their text weight. */
@@ -418,7 +432,7 @@ function tabClass(selected: boolean): string {
        button (h-7) coming and going between Aktif and Arsip does not grow or
        shrink this band — the header is pinned chrome, so a 4px wobble here
        shifts the whole list below it (reported as CLS on tab switch). -->
-  <div class="flex min-h-7 items-center justify-between gap-2">
+  <div class="flex min-h-7 flex-wrap items-center justify-between gap-2">
     <!-- ADR-0009: the name, not a label for the list. "Favorit Lowongan"
          described what the list below already shows; opened over MagangHub,
          the one thing the header has to establish is who is speaking. -->
@@ -438,7 +452,7 @@ function tabClass(selected: boolean): string {
       <Button
         variant="outline"
         size="xs"
-        class="min-w-[8.5rem] justify-center"
+        class="min-w-[8.5rem] max-w-full justify-center"
         onclick={refreshAll}
         disabled={refreshDisabled}
         aria-busy={refreshingAll}
@@ -457,62 +471,68 @@ function tabClass(selected: boolean): string {
     {/if}
   </div>
 
-  <!-- Tabs and sort share one row: both answer "which Favorites, in what
-       order", and pairing them frees a whole band. The row is borderless —
-       the selected tab's 2px underline is the only rule in it, and the
-       header's single border-b closes the band below Cari (Cards line
-       language: one rule, not three stacked hairlines).
-       ADR-0010: Arsip shows a count so the user knows archived Favorites exist
-       without switching. Default Aktif on every popup open; the tab only
-       changes the rendered subset, never the stored data. -->
-  <div class="mt-2 flex items-end justify-between gap-2">
-    <div class="flex items-center gap-1" role="tablist" aria-label="Daftar favorit">
-      <!-- Full APG tab semantics: each tab points at the one panel via
-           aria-controls, carries a roving tabindex so Tab enters the strip once
-           and lands on the selected tab, and Left/Right/Home/End move between
-           them. Without these, role="tab" promised a widget the keyboard did
-           not deliver — plain buttons announcing themselves as tabs. -->
-      <button
-        type="button"
-        role="tab"
-        id="tab-aktif"
-        aria-selected={tab === 'aktif'}
-        aria-controls="panel-favorit"
-        tabindex={tab === 'aktif' ? 0 : -1}
-        class={tabClass(tab === 'aktif')}
-        onclick={() => selectTab('aktif')}
-        onkeydown={onTabKeydown}
-        data-tab="aktif"
-      >
-        Aktif
-      </button>
-      <button
-        type="button"
-        role="tab"
-        id="tab-arsip"
-        aria-selected={tab === 'arsip'}
-        aria-controls="panel-favorit"
-        tabindex={tab === 'arsip' ? 0 : -1}
-        class={tabClass(tab === 'arsip')}
-        onclick={() => selectTab('arsip')}
-        onkeydown={onTabKeydown}
-        data-tab="arsip"
-      >
-        Arsip{#if archivedCount > 0} <span class="tabular-nums">({archivedCount})</span>{/if}
-      </button>
-    </div>
+  <!-- Three-tab navigation strip (Aktif, Arsip, Filter). Keeping the strip
+       on its own borderless row avoids crowding the 360px header when counts
+       appear or text scales to 200%, while Aktif and Arsip keep identical
+       header chrome below it (Urutkan + Tahap + Cari favorit…). On Filter,
+       Favorites-specific controls are omitted so saved searches stay focused. -->
+  <div
+    class="mt-2 flex flex-wrap items-center gap-x-1 gap-y-0.5"
+    role="tablist"
+    aria-label="Navigasi SakuMagang"
+  >
+    <!-- Full APG tab semantics: each tab points at the one panel via
+         aria-controls, carries a roving tabindex so Tab enters the strip once
+         and lands on the selected tab, and Left/Right/Home/End move between
+         all three tabs. -->
+    <button
+      type="button"
+      role="tab"
+      id="tab-aktif"
+      aria-selected={tab === 'aktif'}
+      aria-controls="panel-favorit"
+      tabindex={tab === 'aktif' ? 0 : -1}
+      class={tabClass(tab === 'aktif')}
+      onclick={() => selectTab('aktif')}
+      onkeydown={onTabKeydown}
+      data-tab="aktif"
+    >
+      Aktif
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-arsip"
+      aria-selected={tab === 'arsip'}
+      aria-controls="panel-favorit"
+      tabindex={tab === 'arsip' ? 0 : -1}
+      class={tabClass(tab === 'arsip')}
+      onclick={() => selectTab('arsip')}
+      onkeydown={onTabKeydown}
+      data-tab="arsip"
+    >
+      Arsip{#if archivedCount > 0} <span class="tabular-nums">({archivedCount})</span>{/if}
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-filter"
+      aria-selected={tab === 'filter'}
+      aria-controls="panel-favorit"
+      tabindex={tab === 'filter' ? 0 : -1}
+      class={tabClass(tab === 'filter')}
+      onclick={() => selectTab('filter')}
+      onkeydown={onTabKeydown}
+      data-tab="filter"
+    >
+      Filter{#if presetCount > 0} <span class="tabular-nums">({presetCount})</span>{/if}
+    </button>
+  </div>
 
+  {#if tab !== 'filter'}
     <!-- Issue #6: view-only, never touches storage. Stays a native <select> so
-         e2e can drive it with selectOption; styled to match sera. The 2px
-         bottom border matches the tabs' indicator weight so both sit on one
-         baseline; --radius is 0rem system-wide, so there is no corner for it
-         to clash with. Audit W2/W6: the stageSeats key keeps its code value
-         but is shown as "Urgensi" — the sort is urgency (active-with-seats,
-         closest-to-full first) with done items sunk, not a stage ordering;
-         the Tahap select beside it is the real way to isolate a stage. The
-         foreground ink on non-default marks an active sort (W6). W4: the
-         choice persists per tab for the browser session via storage.session. -->
-    <div class="flex items-center gap-1">
+         e2e can drive it with selectOption; styled to match sera. -->
+    <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
       <select
         class={cn(sortSelectClass, sortIsCustom && 'text-foreground')}
         aria-label="Urutkan"
@@ -543,16 +563,16 @@ function tabClass(selected: boolean): string {
         {/each}
       </select>
     </div>
-  </div>
 
-  <Input
-    type="search"
-    class={controlClass + ' mt-2 min-w-0 w-full'}
-    placeholder="Cari favorit..."
-    aria-label="Cari favorit"
-    data-favorite-search
-    bind:value={query}
-  />
+    <Input
+      type="search"
+      class={controlClass + ' mt-1.5 min-w-0 w-full'}
+      placeholder="Cari favorit..."
+      aria-label="Cari favorit"
+      data-favorite-search
+      bind:value={query}
+    />
+  {/if}
 
   <!-- Issue #8: MagangHub changed its markup and we could not inject. Say so
        plainly — a known breakage the user can act on (update the extension),
@@ -587,7 +607,7 @@ function tabClass(selected: boolean): string {
   class="space-y-2.5 p-3"
   id="panel-favorit"
   role="tabpanel"
-  aria-labelledby={tab === 'aktif' ? 'tab-aktif' : 'tab-arsip'}
+  aria-labelledby={tab === 'aktif' ? 'tab-aktif' : tab === 'arsip' ? 'tab-arsip' : 'tab-filter'}
 >
   <!-- The "belum dicek" coach lives in the scrollable panel, not the pinned
        header. It is an Aktif-only advisory (Arsip records are skipped by
@@ -610,6 +630,8 @@ function tabClass(selected: boolean): string {
       <div class="h-[76px] rounded-none bg-muted"></div>
       <div class="h-[76px] rounded-none bg-muted/60"></div>
     </div>
+  {:else if tab === 'filter'}
+    <FilterTab {presets} onChanged={() => refresh()} />
   {:else if tabEmpty}
     <!-- Empty states are borderless and share one fixed-height component so a
          tab switch changes the message, not the popup shell. -->
@@ -722,10 +744,11 @@ function tabClass(selected: boolean): string {
   <!-- The controls share a compact row; the trigger gets a full-width row below
        it so its Indonesian label can never be pushed past the panel wall. -->
   <Collapsible class="min-w-0 w-full">
-    <div class="flex min-w-0 items-center gap-2">
+    <div class="flex min-w-0 flex-wrap items-center gap-2">
       <Button
         variant="outline"
         size="xs"
+        class="max-w-full"
         onclick={onExport}
         disabled={favorites.length === 0}
         title="Unduh cadangan JSON favorit di browser ini"
@@ -735,6 +758,7 @@ function tabClass(selected: boolean): string {
       <Button
         variant="outline"
         size="xs"
+        class="max-w-full"
         onclick={() => fileInput?.click()}
         title="Pulihkan favorit dari file JSON cadangan"
       >
