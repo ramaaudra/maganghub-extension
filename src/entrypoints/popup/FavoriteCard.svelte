@@ -74,8 +74,10 @@ let catatanSaveTimer: ReturnType<typeof setTimeout> | undefined;
 let catatanEdited = $state(false);
 let catatanRevision = 0;
 let lastDispatchedRevision = 0;
-let catatanWritesInFlight = 0;
+let highestSavedRevision = 0;
+let catatanWritesInFlight = $state(0);
 let lastSyncedCatatan: string | undefined;
+let deferredCatatan: string | undefined;
 /** One-shot flash when live seats/status land after a refresh the user ran. */
 let signalFlash = $state(false);
 let signalFlashTimer: ReturnType<typeof setTimeout> | undefined;
@@ -87,11 +89,17 @@ $effect.pre(() => {
 	// Reseed whenever a genuinely new persisted Catatan arrives, unless this card
 	// has an unsaved local user edit or an in-flight write. Comparing against
 	// `lastSyncedCatatan` prevents a local state flip (e.g. clearing `catatanEdited`
-	// right before `storage.onChanged` echoes back) from clobbering `catatanDraft`.
+	// right before `storage.onChanged` echoes back) from clobbering `catatanDraft`,
+	// while `deferredCatatan` retains newer storage updates that arrived during an
+	// in-flight write so we can catch up once the write settles.
 	const incoming = favorite.catatan;
 	if (incoming === lastSyncedCatatan) return;
 	lastSyncedCatatan = incoming;
-	if (catatanEdited || catatanWritesInFlight > 0) return;
+	if (catatanEdited || catatanWritesInFlight > 0) {
+		deferredCatatan = incoming;
+		return;
+	}
+	deferredCatatan = undefined;
 	catatanDraft = incoming;
 });
 
@@ -109,6 +117,7 @@ function onCatatanInput(event: Event): void {
 	clearTimeout(catatanSaveTimer);
 	if (!catatanEdited) {
 		catatanSaveTimer = undefined;
+		deferredCatatan = undefined;
 		return;
 	}
 	catatanSaveTimer = setTimeout(() => {
@@ -176,21 +185,18 @@ async function saveCatatan(): Promise<void> {
 	const draft = catatanDraft;
 	if (draft === favorite.catatan && catatanWritesInFlight === 0) {
 		catatanEdited = false;
+		deferredCatatan = undefined;
 		return;
 	}
 	if (revision === lastDispatchedRevision) return;
 	const uuid = favorite.uuid;
 	lastDispatchedRevision = revision;
+	deferredCatatan = undefined;
 	catatanWritesInFlight += 1;
 	try {
 		await setCatatan(uuid, draft);
-		if (catatanRevision === revision) {
-			catatanEdited = false;
-			savedFlash = true;
-			clearTimeout(saveFlashTimer);
-			saveFlashTimer = setTimeout(() => {
-				savedFlash = false;
-			}, 1500);
+		if (revision > highestSavedRevision) {
+			highestSavedRevision = revision;
 		}
 	} catch (error) {
 		if (lastDispatchedRevision === revision) {
@@ -199,6 +205,26 @@ async function saveCatatan(): Promise<void> {
 		throw error;
 	} finally {
 		catatanWritesInFlight -= 1;
+		if (
+			catatanWritesInFlight === 0 &&
+			catatanEdited &&
+			highestSavedRevision === catatanRevision
+		) {
+			catatanEdited = false;
+			if (deferredCatatan !== undefined && deferredCatatan !== catatanDraft) {
+				catatanDraft = deferredCatatan;
+				deferredCatatan = undefined;
+				savedFlash = false;
+				clearTimeout(saveFlashTimer);
+			} else {
+				deferredCatatan = undefined;
+				savedFlash = true;
+				clearTimeout(saveFlashTimer);
+				saveFlashTimer = setTimeout(() => {
+					savedFlash = false;
+				}, 1500);
+			}
+		}
 	}
 }
 

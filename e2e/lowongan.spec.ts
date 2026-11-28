@@ -614,6 +614,124 @@ test("delayed Catatan save response in A → B → A sequence does not drop the 
 	).toHaveValue("A");
 });
 
+test("popup catches up to newer Catatan saved by another popup while its own save response was in flight", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
+
+	const popup1 = await openPopup(context, extensionId);
+	await popup1.evaluate((uuid) => {
+		const g = globalThis as unknown as {
+			browser: {
+				runtime: {
+					sendMessage: (message: unknown) => Promise<unknown>;
+				};
+				storage: {
+					onChanged: {
+						addListener: (
+							fn: (
+								changes: Record<string, { newValue?: { catatan?: string } }>,
+								areaName: string,
+							) => void,
+						) => void;
+					};
+				};
+			};
+			__catatanSent?: string[];
+			__releaseSaveA?: () => void;
+			__seenStorageB?: boolean;
+		};
+		g.__catatanSent = [];
+		g.__seenStorageB = false;
+		const original = g.browser.runtime.sendMessage.bind(g.browser.runtime);
+		g.browser.runtime.sendMessage = (message: unknown) => {
+			const msg = message as { type?: string; catatan?: string } | null;
+			if (msg?.type === "favorites:setCatatan" && msg.catatan === "A") {
+				g.__catatanSent?.push("A");
+				const pending = original(message);
+				return new Promise((resolve, reject) => {
+					g.__releaseSaveA = () => {
+						pending.then(resolve, reject);
+					};
+				});
+			}
+			return original(message);
+		};
+		g.browser.storage.onChanged.addListener((changes, areaName) => {
+			if (areaName !== "local") return;
+			if (changes[`fav:${uuid}`]?.newValue?.catatan === "B") {
+				g.__seenStorageB = true;
+			}
+		});
+	}, FIRST_UUID);
+
+	const card1 = await openCard(popup1, FIRST_UUID);
+	const textarea1 = card1.getByPlaceholder("Kenapa lowongan ini?");
+	await textarea1.fill("A");
+	await textarea1.blur();
+	await expect
+		.poll(() =>
+			popup1.evaluate(
+				() =>
+					(globalThis as unknown as { __catatanSent?: string[] })
+						.__catatanSent ?? [],
+			),
+		)
+		.toEqual(["A"]);
+
+	// Open popup2 and confirm "A" has already committed to storage before saving "B".
+	const popup2 = await openPopup(context, extensionId);
+	const card2 = await openCard(popup2, FIRST_UUID);
+	const textarea2 = card2.getByPlaceholder("Kenapa lowongan ini?");
+	await expect(textarea2).toHaveValue("A");
+
+	await textarea2.fill("B");
+	await textarea2.blur();
+	await expect(card2.locator('[data-catatan-status="saved"]')).toBeVisible();
+
+	// Wait until popup1 has observed storage.onChanged("B") and flushed App.svelte's
+	// async refresh + Svelte's $effect.pre while popup1 is still waiting on "A".
+	await expect
+		.poll(() =>
+			popup1.evaluate(
+				() =>
+					(globalThis as unknown as { __seenStorageB?: boolean })
+						.__seenStorageB === true,
+			),
+		)
+		.toBe(true);
+	await popup1.evaluate(async () => {
+		const g = globalThis as unknown as {
+			browser: { storage: { local: { get: (keys: null) => Promise<unknown> } } };
+		};
+		await g.browser.storage.local.get(null);
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+	});
+
+	// While save "A" is still in flight, popup1 keeps showing "A".
+	await expect(textarea1).toHaveValue("A");
+
+	// Once save "A" finishes with no newer local edits, popup1 must sync to "B"
+	// instead of staying stuck on stale "A".
+	await popup1.evaluate(() => {
+		(
+			globalThis as unknown as { __releaseSaveA?: () => void }
+		).__releaseSaveA?.();
+	});
+
+	await expect(textarea1).toHaveValue("B");
+	await expect(card1.locator('[data-catatan-status="saved"]')).toHaveCount(0);
+	await expect(card1.locator('[data-catatan-status="dirty"]')).toHaveCount(0);
+
+	await popup1.close();
+	await popup2.close();
+});
+
 test("rapid star toggles serialize cleanly without losing updates (#35)", async ({
 	page,
 }) => {
