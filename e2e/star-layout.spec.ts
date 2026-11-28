@@ -217,7 +217,7 @@ test("favorite actions remain reachable by keyboard", async ({ page }) => {
 	const host = page.locator(".mh-lowongan-card .mh-favorite-host").first();
 	await page.locator(`a[href$="${FIRST_UUID}"]`).focus();
 	await page.keyboard.press("Tab");
-	// Focus inside the closed shadow is exposed as its host in the document.
+
 	await expect(host).toBeFocused();
 	await page.keyboard.press("Enter");
 	await expect(host).toHaveAttribute("data-filled", "true");

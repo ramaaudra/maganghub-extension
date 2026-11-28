@@ -1,11 +1,3 @@
-/**
- * Helper script to synchronously bump extension version in package.json,
- * package-lock.json, and wxt.config.ts.
- *
- * Usage:
- *   node scripts/bump-version.mjs [patch|minor|major|<specific-version>]
- *   npm run version:bump [patch|minor|major|<specific-version>]
- */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,12 +61,10 @@ async function main() {
 
 	const nextVersion = calculateNextVersion(currentVersion, rawArg);
 
-	// 1. Update package.json
 	pkg.version = nextVersion;
 	await writeFile(pkgPath, `${JSON.stringify(pkg, null, "\t")}\n`, "utf8");
 	console.log(`✓ Updated package.json (version: ${nextVersion})`);
 
-	// 2. Update package-lock.json if present
 	try {
 		const lockRaw = await readFile(pkgLockPath, "utf8");
 		const lock = JSON.parse(lockRaw);
@@ -94,7 +84,6 @@ async function main() {
 		}
 	}
 
-	// 3. Update wxt.config.ts
 	try {
 		const wxtRaw = await readFile(wxtConfigPath, "utf8");
 		const versionRegex = /(version:\s*["'])([^"']+)(["'])/;

@@ -46,22 +46,10 @@ describe("extractDetailUrl", () => {
 });
 
 describe("extractSnapshot", () => {
-	// DOMParser builds the fixture from a string without innerHTML/outerHTML.
 	const buildCard = (html: string): HTMLElement =>
 		new DOMParser().parseFromString(html, "text/html").body
 			.firstElementChild as HTMLElement;
 
-	/**
-	 * The live card, structure-for-structure (2026-07-25 recon). Every hazard the
-	 * retune exists for is present here on purpose:
-	 *  - no `mh-lowongan-*` field classes (they never existed on the real page);
-	 *  - the Penyelenggara `<p>` is followed by a muted `<p>` holding the study
-	 *    program, so a naive "first muted p" would pick the wrong one;
-	 *  - the location span is identified only by its lucide icon, and sits beside
-	 *    two structurally identical spans;
-	 *  - Kuota/Pelamar are Badge pills sharing markup with the Hari Libur days;
-	 *  - `<!-- -->` hydration markers split each label from its number.
-	 */
 	const LIVE_CARD = `<div class="rounded-xl border bg-card mh-lowongan-card overflow-hidden h-full flex flex-col">
     <div class="p-5 flex flex-col h-full">
       <div class="flex items-start gap-4 h-full">
@@ -110,16 +98,11 @@ describe("extractSnapshot", () => {
 	});
 
 	it("reads the Penyelenggara, not the study program that follows it", () => {
-		// Both are <p> inside the same block; the muted one is the study program.
-		// On the DETAIL page `p.text-muted-foreground` IS the organizer, so the
-		// same class means opposite things on the two surfaces.
 		const snap = extractSnapshot(buildCard(LIVE_CARD));
 		expect(snap.organizer).not.toBe("Fisika");
 	});
 
 	it("picks the location span by its icon, not by position among its siblings", () => {
-		// The education-level and working-days spans are structurally identical to
-		// the location span and sit right after it.
 		const snap = extractSnapshot(buildCard(LIVE_CARD));
 		expect(snap.location).toBe("Kota Semarang");
 		expect(snap.location).not.toContain("Profesi");
@@ -127,15 +110,12 @@ describe("extractSnapshot", () => {
 	});
 
 	it("does not mistake a Hari Libur pill for Kuota or Pelamar", () => {
-		// Same component, same shape, no label — they must not be picked up.
 		const snap = extractSnapshot(buildCard(LIVE_CARD));
 		expect(snap.kuota).not.toContain("Sabtu");
 		expect(snap.pelamar).not.toContain("Minggu");
 	});
 
 	it("survives the Next.js hydration marker splitting a label from its number", () => {
-		// textContent drops <!-- -->, but the value still arrives with whatever
-		// whitespace the server emitted around it.
 		const snap = extractSnapshot(buildCard(LIVE_CARD));
 		expect(snap.kuota).toBe("Kuota: 5");
 	});
@@ -152,9 +132,6 @@ describe("extractSnapshot", () => {
 	});
 
 	it("still captures what it can when MagangHub renames its utility classes", () => {
-		// The retuned selectors are layered so a restyle degrades field-by-field
-		// rather than all at once: the h3/img anchors and the lucide icon are
-		// independent of the Tailwind classes around them.
 		const card = buildCard(`<div class="card-v2">
       <img src="https://example.com/logo.png" alt="logo" />
       <h3>Magang Data Analyst</h3>
@@ -234,8 +211,6 @@ describe("findStageSidebar", () => {
 	});
 
 	it("falls back to the Lamar Sekarang button when Alur Lamaran is absent (layer 2)", () => {
-		// The recorded fixture today has the CTA but not yet the Alur Lamaran
-		// card — layer 2 is what makes the stage card mount on that page.
 		const doc = buildPage(`
 			<div class="space-y-5 order-1 lg:order-2">
 				<div class="bg-white border rounded-2xl p-5">
@@ -262,8 +237,6 @@ describe("findStageSidebar", () => {
 	});
 
 	it("ignores Lowongan Serupa card links that share the group/block utilities", () => {
-		// Serupa cards are `a.group.block.h-full` wrapping `.mh-lowongan-card`.
-		// Without this guard, layer 3 would mount the stage card into the grid.
 		const doc = buildPage(`
 			<div class="grid gap-4">
 				<a class="group block h-full" href="/magang-nasional/lowongan/x-a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d">
@@ -281,8 +254,6 @@ describe("findStageSidebar", () => {
 	});
 
 	it("does not treat a non-sidebar space-y-5 as the mount point via a stray heading", () => {
-		// A main-column section that happens to use space-y-5 must not steal the
-		// mount when the real sidebar is findable via the CTA.
 		const doc = buildPage(`
 			<div class="lg:col-span-2 space-y-5">
 				<section><h3>Deskripsi</h3></section>
@@ -296,8 +267,6 @@ describe("findStageSidebar", () => {
 });
 
 describe("extractDetailSnapshot", () => {
-	// The detail page splits identity (header block) from numbers (sidebar info
-	// rows) across disjoint subtrees, so extraction takes both scopes.
 	const buildPage = (html: string): Document =>
 		new DOMParser().parseFromString(html, "text/html");
 
@@ -336,9 +305,6 @@ describe("extractDetailSnapshot", () => {
 	});
 
 	it("scopes the logo to the header block, never the first image on the page", () => {
-		// The live page's call-centre bar puts an icon before the organizer logo;
-		// picking it up would persist the wrong logo forever (the snapshot is
-		// immutable — ADR-0002).
 		const doc = buildPage(PAGE);
 		expect(doc.querySelector("img")?.getAttribute("src")).toBe(
 			"https://example.com/phone.svg",

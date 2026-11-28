@@ -1,16 +1,5 @@
-/**
- * Change detection for a Favorite's Status Kuota between refreshes (B1 / D5).
- *
- * Keep one previous successful sample on `LiveStatus.previousSample` and, when
- * the next successful refresh differs in kuota / pelamar / status, surface a
- * one-line Indonesian notice on the popup card. Failed refreshes (`unknown`)
- * and never-refreshed Favorites never count as changes — the event is the
- * signal, not a trend (no history array, no velocity).
- */
-
 import type { LiveStatus, LiveStatusSample, StatusKuota } from "./types";
 
-/** A liveStatus that can become a previousSample: successful refresh only. */
 export function isSuccessfulSample(
 	live: LiveStatus | undefined,
 ): live is LiveStatus & { lastChecked: string } {
@@ -18,7 +7,6 @@ export function isSuccessfulSample(
 	return live.status !== "unknown";
 }
 
-/** Project a successful liveStatus onto the compact sample shape. */
 export function toLiveStatusSample(live: LiveStatus): LiveStatusSample {
 	const sample: LiveStatusSample = {
 		at: live.lastChecked ?? new Date().toISOString(),
@@ -29,11 +17,6 @@ export function toLiveStatusSample(live: LiveStatus): LiveStatusSample {
 	return sample;
 }
 
-/**
- * True when a successful current sample differs from the previous one in the
- * fields B1 cares about (kuota / pelamar / status). Failed refreshes and a
- * missing previous sample never count.
- */
 export function hasMeaningfulChange(
 	current: Pick<LiveStatus, "status" | "kuota" | "pelamar"> | LiveStatus,
 	previous: LiveStatusSample | undefined,
@@ -47,10 +30,6 @@ export function hasMeaningfulChange(
 	);
 }
 
-/**
- * Remaining seats (`kuota − pelamar`), or `undefined` when either number is
- * missing. Negative remaining means over-subscribed.
- */
 function remaining(
 	kuota: number | undefined,
 	pelamar: number | undefined,
@@ -67,16 +46,6 @@ function isFull(
 	return left !== undefined && left <= 0;
 }
 
-/**
- * One-line Indonesian notice for the popup card, or `null` when there is
- * nothing to show (no previous sample, no meaningful change, failed refresh,
- * never refreshed).
- *
- * Phrasing (D5 / issue #17):
- *   - seat drop still open:  "sisa N kursi, tadinya M"
- *   - newly full:             "penuh sejak terakhir dicek"
- *   - other status/number shifts fall back to a status/number "tadinya X, sekarang Y"
- */
 export function formatChangeNotice(live: LiveStatus): string | null {
 	const prev = live.previousSample;
 	if (!prev) return null;
@@ -100,9 +69,6 @@ export function formatChangeNotice(live: LiveStatus): string | null {
 		return `sisa ${nowLeft} kursi, tadinya ${prevLeft}`;
 	}
 
-	// Fallback for less common shifts (e.g. status open→filling with same seats,
-	// or a kuota change with missing pelamar). Keep the "tadinya X, sekarang Y"
-	// shape the ticket asks for.
 	const before = describeSample(prev.status, prev.kuota, prev.pelamar);
 	const after = describeSample(live.status, live.kuota, live.pelamar);
 	if (before === after) return null;

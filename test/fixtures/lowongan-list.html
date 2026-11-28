@@ -4,56 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Program Pemagangan Lulusan Perguruan Tinggi : Maganghub - Kemnaker RI</title>
-    <!--
-      CONFIRMED structure (recorded via camofox 2026-07-25 — see
-      docs/live-dom-recon-2026-07-25.md). Hand-written rather than dumped: the
-      live page is ~210 KB of Next.js hydration payload, and dumping it would
-      commit real organizers' listings to the repo.
 
-      This fixture REPLACES a provisional one whose inner field classes
-      (.mh-lowongan-title, .mh-penyelenggara, .mh-lowongan-location,
-      .mh-lowongan-kuota, .mh-lowongan-pelamar, .mh-lowongan-logo) were
-      invented. Recon confirmed all six match ZERO elements on the live page —
-      only `.mh-lowongan-card` and `.mh-container` are real. The old fixture is
-      kept as lowongan-list-invented-classes.html, where it now serves as a
-      degradation case.
-
-      The live card keeps its fields behind three different kinds of handle,
-      which is why extract.ts uses three lookup strategies:
-
-        .mh-lowongan-card
-        └─ div.p-5 › div.flex.items-start.gap-4
-           ├─ div.w-12.h-12 › img                    ← logo (only img in card)
-           └─ div.flex-1
-              ├─ h3                                   ← title      (selectable)
-              ├─ p.text-foreground                    ← Penyelenggara (selectable)
-              ├─ p.text-muted-foreground              ← study program — NOT the
-              │                                          organizer. On the DETAIL
-              │                                          page this same class IS
-              │                                          the organizer.
-              ├─ span › svg.lucide-map-pin            ← location (icon-anchored)
-              ├─ span › svg.lucide-graduation-cap     ← education level
-              ├─ span › svg.lucide-calendar           ← working days
-              ├─ div.rounded-full "Kuota: <!-- -->N"  ← label-matched
-              ├─ div.rounded-full "Pelamar: <!-- -->N"← label-matched
-              └─ div.rounded-full "Sabtu"/"Minggu"    ← Hari Libur: SAME component
-                                                         as the two above, told
-                                                         apart only by label text
-
-      The `<!-- -->` between each label and its number is a Next.js hydration
-      marker; it vanishes from textContent but the whitespace around it does not,
-      which is why extraction normalizes.
-
-      Numbers are drawn from the live sample: Kuota is typically 2–5. The three
-      cards cover the three urgency bands (issue #16 / A1):
-        card 1 — Kuota 5 / Pelamar 1  → calm          (remaining 4, 20% filled)
-        card 2 — Kuota 5 / Pelamar 4  → hampir_penuh  (remaining 1)
-        card 3 — Kuota 2 / Pelamar 40 → lewat_kuota   (over-subscribed; recon
-                                                      measured 200%–8850%)
-      The previous fixture's "Kuota: 50 / Pelamar: 120" was invented and badly
-      miscalibrated the ratio-badge design; the pre-A1 "all calm" numbers are
-      gone for the same reason — e2e needs one of each band.
-    -->
   </head>
   <body>
     <div id="__next">
@@ -107,7 +58,6 @@
             </div>
           </a>
 
-          <!-- card 2: hampir_penuh (remaining 1) -->
           <a class="group block h-full" href="/magang-nasional/lowongan/magang-software-engineer-b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e">
             <div class="rounded-xl border bg-card text-card-foreground shadow mh-lowongan-card overflow-hidden h-full flex flex-col">
               <div class="p-5 flex flex-col h-full">

@@ -20,8 +20,6 @@ describe("parseDetailHtml", () => {
 	});
 
 	it("reports penuh when Pelamar reaches Kuota, even without an apply button", () => {
-		// The registration window, not the button, determines whether a user can
-		// submit. The quota signal only describes Pelamar versus Kuota.
 		const parsed = parseDetailHtml(kuotaFullHtml());
 		expect(parsed.status).toBe("penuh");
 		expect(parsed.kuota).toBe(50);
@@ -96,7 +94,6 @@ describe("parseDetailHtml", () => {
 		const parsed = parseDetailHtml(html);
 		expect(parsed.kuota).toBe(1500);
 		expect(parsed.pelamar).toBe(1234);
-		// 1234 is below the quota, so the quota is not full.
 		expect(parsed.status).toBe("belum_penuh");
 	});
 
@@ -129,10 +126,6 @@ describe("parseDetailHtml", () => {
 	});
 
 	it("normalizes interior whitespace in values when markup is line-wrapped", () => {
-		// Real markup wraps unpredictably: a prettified/minified page, a different
-		// viewport, or an SSR hydration comment can split a value across lines. The
-		// parser must collapse interior whitespace, not just trim the ends —
-		// otherwise `batch` comes back as "Batch 1\n·\n2026".
 		const html = `<main>
       <h1>
         Magang Data Analyst
@@ -169,8 +162,6 @@ describe("parseDetailHtml", () => {
 	});
 
 	it("matches a line-wrapped Kuota label with surrounding whitespace", () => {
-		// The label side needs the same normalization as the value side, otherwise
-		// the info-row map is keyed by "kuota\n" and every lookup misses.
 		const html = `<main>
       <h1>Magang Backend</h1>
       <div class="flex items-center justify-between text-sm">

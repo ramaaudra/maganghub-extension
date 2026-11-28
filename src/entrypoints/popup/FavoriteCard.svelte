@@ -33,52 +33,29 @@ let {
 	ondelete = () => {},
 }: {
 	favorite: Favorite;
-	/** Which list the card is rendered in: "aktif" shows Segarkan + Arsipkan;
-	 *  "arsip" shows Pulihkan + Hapus permanen (no refresh — ADR-0010). */
+
 	view?: "aktif" | "arsip";
 	refreshing?: boolean;
 	onrefresh?: () => void;
 	ondelete?: (uuid: string) => void;
 } = $props();
 
-// ─── Collapse (readability rebuild) ─────────────────────────────────────────
-// The card used to stack six always-visible bands — title, seat strip, change
-// notice, Status Lamar select, action row, Catatan — at ~180px each. Two cards
-// filled the 360×600 popup, so a shortlist of eight could not be compared
-// without scrolling, which is the one thing a shortlist is for.
-//
-// Now the resting card is three lines of *reading* (title, Penyelenggara,
-// seats) and every *control* lives behind one disclosure. Collapsed height is
-// ~76px, so ~6 fit in the same viewport. The controls are one click away, not
-// gone; the click is cheap because the decision the user is making at rest is
-// "which of these do I care about", not "let me edit this one".
 let expanded = $state(false);
 
-/** Local editable Catatan draft, seeded from the persisted value and reset
- *  whenever the underlying record changes (e.g. from a cross-tab sync).
- *  $effect.pre (not $state's initializer) so it re-syncs on every change to
- *  `favorite`, not just the first render. */
 let catatanDraft = $state("");
 let savedFlash = $state(false);
 let saveFlashTimer: ReturnType<typeof setTimeout> | undefined;
-/** True while the textarea holds focus — the draft is then the user's, and no
- *  incoming record may overwrite it. See the reseed effect below. */
+
 let catatanFocused = $state(false);
-/** One-shot flash when live seats/status land after a refresh the user ran. */
+
 let signalFlash = $state(false);
 let signalFlashTimer: ReturnType<typeof setTimeout> | undefined;
-// Bookkeeping stays non-reactive so the effect does not re-enter on its own writes.
+
 let lastLiveKey: string | undefined;
 let wasRefreshing = false;
 
 $effect.pre(() => {
-	// Never reseed while the user is typing. `setCatatan` writes to
-	// chrome.storage, which fires storage.onChanged, which re-reads the list and
-	// hands this component a new `favorite` — so a save mid-edit would otherwise
-	// bounce the textarea back to the value that was just persisted and discard
-	// anything typed since. Reading `favorite.catatan` unconditionally keeps this
-	// effect subscribed to it, so the reseed still lands on the next change once
-	// focus is released.
+
 	const incoming = favorite.catatan;
 	if (catatanFocused) return;
 	catatanDraft = incoming;
@@ -98,8 +75,6 @@ function liveFingerprint(fav: Favorite): string {
 	].join("|");
 }
 
-// Flash seats/status only after a refresh this card was waiting on, and only
-// when the live sample actually changed — storage re-reads must not flicker.
 $effect(() => {
 	const key = liveFingerprint(favorite);
 	if (refreshing) {
@@ -109,7 +84,7 @@ $effect(() => {
 	if (wasRefreshing && lastLiveKey !== undefined && lastLiveKey !== key) {
 		signalFlash = true;
 		clearTimeout(signalFlashTimer);
-		// Match .mh-signal-flash hold — brief static wash, not a long paint tween.
+
 		signalFlashTimer = setTimeout(() => {
 			signalFlash = false;
 		}, 240);
@@ -130,22 +105,11 @@ async function saveCatatan(): Promise<void> {
 
 async function onStatusLamarChange(event: Event): Promise<void> {
 	const value = (event.currentTarget as HTMLSelectElement).value;
-	// "" = "Belum dilamar" → clear the stage back to no stage.
+
 	const stage = value === "" ? undefined : (value as StatusLamar);
 	await setStatusLamar(favorite.uuid, stage);
 }
 
-// ─── Archive / restore / delete (ADR-0010) ──────────────────────────────────
-// Archive is a soft-hide: the record stays, the star on MagangHub stays filled,
-// and storage.onChanged re-renders the popup so the card leaves the Aktif list.
-// Restore returns it to Aktif and resets changedAt (see unarchiveFavorite).
-// Delete is the one irreversible action here, so it is guarded by an inline
-// confirm that the user must click again — no modal, no window.confirm, stays
-// in the card's visual context.
-
-/** Inline confirm state for "Hapus permanen". `true` swaps the action row for a
- *  "Yakin? [Ya, hapus] [Batal]" prompt. Reset on any storage sync that changes
- *  the underlying record, so a cross-tab write never leaves a stale confirm. */
 let confirmDelete = $state(false);
 let deleteTriggerButton = $state<HTMLButtonElement | null>(null);
 let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
@@ -163,9 +127,7 @@ async function cancelDeleteConfirmation(): Promise<void> {
 }
 
 $effect.pre(() => {
-	// Track the underlying record so a cross-tab sync (storage.onChanged → new
-	// `favorite` prop) resets a dangling confirm. Reading `favorite.uuid` and
-	// `favorite.archivedAt` ties the reset to identity + archive state.
+
 	favorite.uuid;
 	favorite.archivedAt;
 	confirmDelete = false;
@@ -184,36 +146,26 @@ async function onDeletePermanent(): Promise<void> {
 	await removeFavorite(favorite.uuid);
 }
 
-/** The popup's Status Lamar select reads/writes "" for the "no stage" option,
- *  so the select's value stays a plain string while the persisted field is a
- *  StatusLamar | undefined. */
 const statusLamarValue = $derived(favorite.statusLamar ?? "");
 const detailHref = $derived(resolveDetailUrl(favorite.detailUrl));
 const stage = $derived(favorite.statusLamar);
 const live = $derived(favorite.liveStatus);
 const lastCheckedLabel = $derived(terakhirDicek(live.lastChecked));
-// A failed refresh: status unknown AND we have a lastError recorded.
+
 const refreshFailed = $derived(live.status === "unknown" && !!live.lastError);
-// B1: one-line change notice when kuota/pelamar/status moved since last sample.
+
 const changeNotice = $derived(formatChangeNotice(live));
 const hasBeenChecked = $derived(!!live.lastChecked);
 
-/** Display title/Penyelenggara: all-caps source strings are title-cased for
- *  readability. `savedSnapshot` itself is untouched (ADR-0002) and search still
- *  matches the raw text — this is a view repair only. */
 const displayTitle = $derived(
 	titleCase(favorite.savedSnapshot.title || favorite.uuid),
 );
 const displayOrganizer = $derived(titleCase(favorite.savedSnapshot.organizer));
 
-/** Seats — live once refreshed, snapshot while cold. One line, one provenance. */
 const seats = $derived(favoriteSeats(favorite));
 const seatsText = $derived(seatLine(seats));
 const pressure = $derived(seatPressure(seats));
 
-/** Weight follows pressure: a Lowongan near its quota reads darker than one
- *  with room. Colour is not the carrier — the Status Kuota chip owns that —
- *  so this stays inside the ink palette. */
 const SEAT_CLASS: Record<string, string> = {
 	none: "text-muted-foreground",
 	calm: "text-muted-foreground",
@@ -221,8 +173,6 @@ const SEAT_CLASS: Record<string, string> = {
 	full: "font-medium text-foreground",
 };
 
-/** Catatan presence is a resting-state signal: the note itself is behind the
- *  disclosure, but *that there is one* belongs on the collapsed row. */
 const hasCatatan = $derived(favorite.catatan.trim().length > 0);
 
 const STATUS_LABEL: Record<StatusKuota, string> = {
@@ -231,17 +181,11 @@ const STATUS_LABEL: Record<StatusKuota, string> = {
 	unknown: "Kuota belum diketahui",
 };
 
-/** Sera Badge is an uppercase text label with no fill; colour carries the
- *  semantic. A tiny leading dot makes the colour legible at 10px without
- *  reintroducing the pill shape the preset deliberately removes. */
 const STATUS_CLASS: Record<StatusKuota, string> = {
 	belum_penuh: "text-emerald-600",
 	penuh: "text-amber-600",
 	unknown: "text-muted-foreground",
 };
-
-/** Colour per stage (D2/D7). Words come from `STAGE_LABEL` in stage.ts so the
- *  on-card chip (A2) stays in lockstep. No stage → no chip. */
 
 const STAGE_CLASS: Record<StatusLamar, string> = {
 	dilamar: "text-primary",
@@ -250,12 +194,6 @@ const STAGE_CLASS: Record<StatusLamar, string> = {
 	ditolak: "text-rose-600",
 };
 
-/**
- * The "still in progress" stages (D9's active block). The card's subtle brand
- * tint singles these out — the ones a user is still acting on. Terminal stages
- * (Diterima/Ditolak) carry no card tint: their coloured chip is the signal, and
- * a brand-primary border under a "Ditolak" chip would read as encouragement.
- */
 const ACTIVE_STAGES: ReadonlySet<StatusLamar> = new Set([
 	"dilamar",
 	"interview",
@@ -263,16 +201,10 @@ const ACTIVE_STAGES: ReadonlySet<StatusLamar> = new Set([
 
 const isActiveStage = $derived(!!stage && ACTIVE_STAGES.has(stage));
 
-/** Accessible name for the disclosure — the title alone is ambiguous when a
- *  screen reader lands on N of these in a row. */
 const toggleLabel = $derived(
 	expanded ? `Tutup detail ${displayTitle}` : `Buka detail ${displayTitle}`,
 );
 
-// Safety net: if the popup closes while the textarea still has unsaved
-// edits (blur didn't fire — e.g. user clicked the extension icon away),
-// flush the draft on unmount. chrome.storage.local.set is browser-process
-// backed, so the write completes even after the popup page unloads.
 onDestroy(() => {
 	clearTimeout(saveFlashTimer);
 	clearTimeout(signalFlashTimer);
@@ -281,8 +213,6 @@ onDestroy(() => {
 	}
 });
 
-/** Shared action-button classes — one vocabulary for every control in the
- *  expanded tray (DESIGN.md: outline only, sharp, 12px label). */
 const actionClass =
 	"inline-flex min-h-7 min-w-0 max-w-full shrink-0 items-center justify-center gap-1.5 rounded-none border border-border bg-transparent px-2.5 py-1 text-center text-xs font-medium leading-tight text-foreground transition-colors hover:bg-muted outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -300,19 +230,7 @@ const dangerActionClass =
   data-favorite-uuid={favorite.uuid}
   data-expanded={expanded}
 >
-  <!--
-    The whole resting card is the disclosure control. A 360px row with a
-    separate 24px chevron target wastes the width and invites mis-clicks; the
-    row itself is the affordance, and the chevron is its state readout.
 
-    Hover feedback lives on the Card's hairline (hover:border-foreground/25)
-    instead of a row fill — the box IS the unit (Cards line language), so the
-    box edge darkens rather than the row washing to Field.
-
-    Focus ring is solid `ring-ring`, not `ring-ring/30`: at 30% alpha Field Blue
-    composites to 1.58:1 against the card — under the 3:1 WCAG 2.4.11 floor for
-    a non-text focus indicator. At full opacity it is 5.85:1.
-  -->
   <button
     type="button"
     class="w-full cursor-default rounded-none px-4 py-3 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
@@ -321,17 +239,14 @@ const dangerActionClass =
     data-favorite-toggle
     onclick={() => (expanded = !expanded)}
   >
-    <!-- Line 1: title + stage. Stage rides the title line because it is the
-         user's own annotation and belongs with the thing it annotates. -->
+
     <div class="flex items-start justify-between gap-2">
       <p
         class="min-w-0 flex-1 text-sm font-medium leading-snug text-balance"
         data-favorite-title
       >{displayTitle}</p>
       {#if stage}
-        <!-- title (not aria-label "Status Lamar:…") so e2e getByLabel('Status Lamar')
-             still uniquely targets the select control. No enter animation on mount —
-             a full list of chip-ins would choreograph every popup open. -->
+
         <Badge
           class={cn('mt-px shrink-0', STAGE_CLASS[stage])}
           title="Status Lamar: {STAGE_LABEL[stage]}"
@@ -342,20 +257,10 @@ const dangerActionClass =
       {/if}
     </div>
 
-    <!-- Line 2: Penyelenggara · Lokasi — context, one line, truncated.
-         The separator is an expression, not literal markup: Svelte trims the
-         whitespace around a text node between tags, which rendered it as
-         "Koesnadi·Bondowoso" with the words jammed against the dot. -->
     <p class="mt-0.5 truncate text-xs text-muted-foreground">
       {displayOrganizer}{#if favorite.savedSnapshot.location}<span aria-hidden="true">{' · '}</span>{favorite.savedSnapshot.location}{/if}
     </p>
 
-    <!-- Line 3: the decision line — seats, status, disclosure. Provenance is
-         NOT here: the Status Kuota chip already distinguishes a checked
-         reading from an unchecked one, and the expanded tray states it in
-         words. Repeating "saat disimpan" beside a chip reading "Belum dicek"
-         said the same thing twice and wrapped the seat count onto a second
-         line, which made cards uneven in height. -->
     <div
       class={cn(
         'mt-1.5 flex min-w-0 items-center gap-1.5 text-xs',
@@ -414,8 +319,7 @@ const dangerActionClass =
   </button>
 
   {#if changeNotice}
-    <!-- Outside the disclosure: a seat that moved since last check is news the
-         user must not have to open the card to see. -->
+
     {#key changeNotice}
       <p
         class="mh-rise-in px-4 pb-2 text-xs text-amber-700"
@@ -432,9 +336,7 @@ const dangerActionClass =
       class="mh-favorite-tray mh-rise-in space-y-3 border-t border-border/70 px-4 pt-3 pb-2"
       data-favorite-tray
     >
-      <!-- Keep the label and control on shared columns. The select gets all
-           remaining inline space and can wrap to its own row at the tray's
-           narrowest supported width. -->
+
       <label
         class="mh-status-field grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-xs"
         data-status-field
@@ -472,20 +374,11 @@ const dangerActionClass =
         {#if savedFlash}
           <p class="text-xs text-muted-foreground" role="status" data-catatan-status="saved">Tersimpan</p>
         {:else if catatanDirty}
-          <!-- Wording avoids substring "Tersimpan" so e2e getByText('Tersimpan') stays unique. -->
+
           <p class="text-xs text-muted-foreground" role="status" data-catatan-status="dirty">Lepas fokus untuk menyimpan</p>
         {/if}
       </div>
 
-      <!-- Actions — composition depends on the list the card is in (ADR-0010):
-           • aktif: [Segarkan] [Arsipkan] ……… [Buka di MagangHub]
-           • arsip: [Pulihkan] [Hapus permanen] ……… [Buka di MagangHub]
-           Arsip cards have no Segarkan (archived records are skipped by refresh).
-           "Hapus permanen" is irreversible, so it is guarded by an inline
-           confirm that replaces the row with "Yakin? [Ya, hapus] [Batal]". -->
-      <!-- Keep every action in one flow. The official link remains a text link
-           per DESIGN.md; flex-wrap keeps it beside the buttons when the card
-           has room and moves it to the next line only when the content breaks. -->
       <div class="flex min-w-0 flex-wrap items-center gap-2" data-action-zone>
         {#if view === 'aktif'}
           <button
@@ -521,8 +414,7 @@ const dangerActionClass =
             Arsipkan
           </button>
         {:else if confirmDelete}
-          <!-- Inline confirm: the destructive action swaps the row for a
-               two-button prompt in the card's own context. -->
+
           <span class="text-xs text-muted-foreground" data-delete-confirm>Yakin?</span>
           <button
             type="button"
@@ -582,13 +474,6 @@ const dangerActionClass =
         {/if}
       </div>
 
-      <!-- Provenance last: it explains the numbers above, so it reads after
-           them, in the quietest voice on the card. On a cold Favorite this is
-           where "saat disimpan" is stated in full — the resting row leaves it
-           to the "Belum dicek" chip rather than repeating it in two places. -->
-      <!-- Reserve the cold reading's two-line height. After a successful
-           refresh the provenance becomes shorter; keeping this box stable
-           prevents the expanded card and the popup footer from jumping. -->
       <p class="min-h-8 text-xs text-muted-foreground" data-provenance>
         {#if hasBeenChecked && lastCheckedLabel}
           {lastCheckedLabel}{#if live.batch}<span aria-hidden="true">{' · '}</span>{live.batch}{/if}

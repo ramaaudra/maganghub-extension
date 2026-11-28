@@ -160,7 +160,6 @@ describe("filter preset URL recognition and normalization", () => {
 			),
 		).toBeNull();
 
-		// Filtered URL with default sort strips default sort so canonical URL & summary stay clean.
 		const filteredWithDefaultSort = normalizeLowonganFilterUrl(
 			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=react&sort=peluang_terbesar",
 		);
@@ -170,7 +169,6 @@ describe("filter preset URL recognition and normalization", () => {
 		expect(filteredWithDefaultSort?.url).toBe(filteredClean?.url);
 		expect(filteredWithDefaultSort?.summary).toBe('"react"');
 
-		// Non-default sorts remain valid and preserved.
 		const terbaru = normalizeLowonganFilterUrl(
 			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?sort=terbaru",
 		);
@@ -241,7 +239,6 @@ describe("Indonesian summary and default name extraction", () => {
 		const name = result?.defaultName ?? "";
 		expect(name.length).toBeLessThanOrEqual(FILTER_PRESET_NAME_MAX_LENGTH);
 		expect(name).toBe(`"${"a".repeat(37)}…`);
-		// Must not contain any lone surrogate code unit
 		expect(name).not.toMatch(/[\uD800-\uDFFF]/);
 	});
 });
@@ -299,7 +296,6 @@ describe("preset name validation and unique default naming", () => {
 			expect(dup.message).toContain("sudah dipakai");
 		}
 
-		// Renaming preset-1 with different casing of its own name is allowed
 		expect(
 			validatePresetName("SARJANA · JAKARTA", existing, "preset-1"),
 		).toEqual({
@@ -307,7 +303,6 @@ describe("preset name validation and unique default naming", () => {
 			normalized: "SARJANA · JAKARTA",
 		});
 
-		// Renaming preset-1 to preset-2's name is still rejected
 		const conflictOther = validatePresetName(
 			"backend bandung",
 			existing,
@@ -362,7 +357,6 @@ describe("filter presets local storage CRUD", () => {
 		expect(first.preset.createdAt).toBe("2026-09-01T10:00:00Z");
 		expect(first.preset.updatedAt).toBe("2026-09-01T10:00:00Z");
 
-		// Saving a different URL whose defaultName collides auto-suffixes cleanly
 		const second = await saveFilterPreset({
 			url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?education_level[0][id]=s1_alt&education_level[0][label]=Sarjana&city[0][id]=3174&city[0][label]=Kota+Jakarta+Selatan",
 			now: "2026-09-02T10:00:00Z",
@@ -371,7 +365,6 @@ describe("filter presets local storage CRUD", () => {
 		if (!second.ok) return;
 		expect(second.preset.name).toBe("Sarjana · Kota Jakarta Selatan (2)");
 
-		// Explicit custom name trims cleanly
 		const third = await saveFilterPreset({
 			name: "  Frontend React  ",
 			url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=react",
@@ -381,10 +374,8 @@ describe("filter presets local storage CRUD", () => {
 		if (!third.ok) return;
 		expect(third.preset.name).toBe("Frontend React");
 
-		// Stored under ui:filterPresets:v1 and completely invisible to listFavorites
 		expect(await listFavorites()).toEqual([]);
 
-		// Newest updatedAt first; when updatedAt ties, newer createdAt wins
 		const bumpedFirst = await renameFilterPreset(
 			first.preset.id,
 			"Sarjana Jaksel",
@@ -415,7 +406,6 @@ describe("filter presets local storage CRUD", () => {
 		expect(saved.ok).toBe(true);
 		if (!saved.ok) return;
 
-		// Same canonical filter with reordered params + pagination -> duplicate_url
 		const dupUrl = await saveFilterPreset({
 			name: "Nama Baru",
 			url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?education_level[0][label]=Sarjana&education_level[0][id]=s1&province[0][label]=DKI%20Jakarta&province[0][id]=31&page=5",
@@ -427,7 +417,6 @@ describe("filter presets local storage CRUD", () => {
 			expect(dupUrl.message).toContain("Sarjana Jakarta");
 		}
 
-		// Duplicate name case-insensitively -> duplicate_name
 		const dupName = await saveFilterPreset({
 			name: "sarjana jakarta",
 			url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=vue",
@@ -435,7 +424,6 @@ describe("filter presets local storage CRUD", () => {
 		expect(dupName.ok).toBe(false);
 		if (!dupName.ok) expect(dupName.reason).toBe("duplicate_name");
 
-		// Invalid blank or >40-char name -> invalid_name
 		const emptyName = await saveFilterPreset({
 			name: "   ",
 			url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=vue",
@@ -550,7 +538,6 @@ describe("filter presets local storage CRUD", () => {
 			expect(dupOther.existing?.id).toBe(second.preset.id);
 		}
 
-		// Updating with its own canonical URL succeeds
 		const sameSelf = await updateFilterPresetUrl(
 			first.preset.id,
 			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=alpha&page=9",
@@ -558,7 +545,6 @@ describe("filter presets local storage CRUD", () => {
 		);
 		expect(sameSelf.ok).toBe(true);
 
-		// Updating to a new valid URL refreshes canonical url, summary, and updatedAt
 		const updated = await updateFilterPresetUrl(
 			first.preset.id,
 			"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=gamma&is_disability=1&page=2",
@@ -586,11 +572,9 @@ describe("filter presets local storage CRUD", () => {
 	});
 
 	it("filters corrupted or invalid storage entries defensively and re-derives summaries on read", async () => {
-		// Non-array corrupted storage value
 		await browser.storage.local.set({ [FILTER_PRESETS_KEY]: "corrupted" });
 		expect(await listFilterPresets()).toEqual([]);
 
-		// Mixed valid and malformed entries
 		await browser.storage.local.set({
 			[FILTER_PRESETS_KEY]: [
 				null,
@@ -660,7 +644,6 @@ describe("filter presets local storage CRUD", () => {
 		const afterSaves = await listFilterPresets();
 		expect(afterSaves.map((p) => p.summary)).toEqual(['"beta"', '"alpha"']);
 
-		// Mix concurrent save, rename, update, and delete on overlapping presets.
 		const [renamed, savedGamma, deletedBeta] = await Promise.all([
 			renameFilterPreset(first.preset.id, "Alpha Baru", "2026-09-04T00:00:00Z"),
 			saveFilterPreset({
@@ -755,8 +738,6 @@ describe("filter presets local storage CRUD", () => {
 			fakeBrowser.runtime.onMessage.removeListener(listener);
 		}
 
-		// Explicit `{ ok: false, error }` from the background writer must reject
-		// instead of silently falling back to an unserialized local write.
 		const failingListener = (
 			message: unknown,
 		): FilterPresetMutationResponse | undefined => {

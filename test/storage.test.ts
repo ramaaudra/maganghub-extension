@@ -238,7 +238,6 @@ describe("favorites storage", () => {
 
 		const stored = await getFavorite(fav.uuid);
 		expect(stored?.liveStatus).toEqual(live);
-		// The saved snapshot is immutable — refresh must not touch it.
 		expect(stored?.savedSnapshot).toEqual(fav.savedSnapshot);
 		expect(stored?.catatan).toBe(fav.catatan);
 		expect(stored?.statusLamar).toBe(fav.statusLamar);
@@ -274,7 +273,7 @@ describe("favorites storage", () => {
 		const migrated = await getFavorite(v1.uuid);
 		expect(migrated?.schemaVersion).toBe(SCHEMA_VERSION);
 		expect(migrated?.catatan).toBe("");
-		expect(migrated?.statusLamar).toBeUndefined(); // v1→v2 not_applied → v3→v4 no stage
+		expect(migrated?.statusLamar).toBeUndefined();
 	});
 
 	it("listFavorites lazily migrates v1 records to the current schema", async () => {
@@ -290,7 +289,7 @@ describe("favorites storage", () => {
 		const [migrated] = await listFavorites();
 		expect(migrated.schemaVersion).toBe(SCHEMA_VERSION);
 		expect(migrated.catatan).toBe("");
-		expect(migrated.statusLamar).toBeUndefined(); // v1→v2 not_applied → v3→v4 no stage
+		expect(migrated.statusLamar).toBeUndefined();
 	});
 });
 
@@ -310,7 +309,6 @@ describe("archive / unarchive", () => {
 
 		const stored = await getFavorite(fav.uuid);
 		expect(stored?.archivedAt).toBe("2026-02-03T04:05:06Z");
-		// Archiving touches only archivedAt — snapshot, catatan, liveStatus stay.
 		expect(stored?.savedSnapshot).toEqual(fav.savedSnapshot);
 		expect(stored?.catatan).toBe(fav.catatan);
 		expect(stored?.liveStatus).toEqual(fav.liveStatus);
@@ -357,7 +355,6 @@ describe("archive / unarchive", () => {
 		const stored = await getFavorite(fav.uuid);
 		expect(stored?.archivedAt).toBeNull();
 		expect(stored?.liveStatus.changedAt).toBeNull();
-		// previousSample is historical context — it survives the unarchive.
 		expect(stored?.liveStatus.previousSample).toBeDefined();
 	});
 

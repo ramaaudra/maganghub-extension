@@ -3,11 +3,6 @@ import path from "node:path";
 import { expect, test } from "./fixtures";
 import { favoriteCard, openCard, openPopup } from "./pages/popup";
 
-// Issue #17 (B1): change notification + toolbar badge.
-// Two refreshes against differing fixture numbers must surface a one-line
-// "sisa N kursi, tadinya M" notice on the card, and the toolbar badge must
-// count the change then clear when the popup is (re)opened.
-
 const LIST_URL = "https://maganghub.kemnaker.go.id/magang-nasional/lowongan";
 const UUID_OPEN = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
 const DETAIL_PATH = `/magang-nasional/lowongan/magang-data-analyst-${UUID_OPEN}`;
@@ -17,8 +12,7 @@ const readFixture = (name: string) =>
 
 const listHtml = () => readFixture("lowongan-list.html");
 const openHtml = () => readFixture("lowongan-detail-open.html");
-// Same structure as the baseline, but Pelamar 49 / Kuota 50 → remaining 1
-// (baseline is Pelamar 12 / Kuota 50 → remaining 38).
+
 const almostFullHtml = () =>
 	readFixture("lowongan-detail-open-almost-full.html");
 
@@ -87,7 +81,6 @@ test("two refreshes with differing numbers show a change notice", async ({
 	const popup = await openPopup(context, extensionId);
 	const card = await openCard(popup, UUID_OPEN);
 
-	// First refresh: baseline sample (kuota 50, pelamar 12 → sisa 38).
 	await stageFixtures(popup, {
 		[UUID_OPEN]: { status: 200, body: openHtml() },
 	});
@@ -95,10 +88,9 @@ test("two refreshes with differing numbers show a change notice", async ({
 	await expect(
 		card.getByText("Kuota belum penuh", { exact: true }),
 	).toBeVisible();
-	// No previous sample yet → no change notice.
+
 	await expect(card.locator("[data-change-notice]")).toHaveCount(0);
 
-	// Second refresh: pelamar jumped to 49 → sisa 1, tadinya 38.
 	await stageFixtures(popup, {
 		[UUID_OPEN]: { status: 200, body: almostFullHtml() },
 	});
@@ -121,7 +113,6 @@ test("toolbar badge appears after a change and clears on popup open", async ({
 
 	const [worker] = context.serviceWorkers();
 
-	// Establish the baseline sample via the popup, then close it.
 	const popup1 = await openPopup(context, extensionId);
 	const card1 = await openCard(popup1, UUID_OPEN);
 	await stageFixtures(popup1, {
@@ -131,14 +122,10 @@ test("toolbar badge appears after a change and clears on popup open", async ({
 	await expect(
 		card1.getByText("Kuota belum penuh", { exact: true }),
 	).toBeVisible();
-	// Badge is cleared while the popup is open.
+
 	await expect.poll(async () => getBadgeText(worker)).toBe("");
 	await popup1.close();
 
-	// Drive the second refresh from a non-popup extension page so the popup's
-	// App.svelte does not clear the badge after the background paints it.
-	// (chrome.runtime.sendMessage from the service worker does not re-enter
-	// the same SW's onMessage listener.)
 	const harness = await context.newPage();
 	await harness.goto(`chrome-extension://${extensionId}/offscreen.html`);
 	await harness.evaluate(
@@ -166,12 +153,9 @@ test("toolbar badge appears after a change and clears on popup open", async ({
 	await expect.poll(async () => getBadgeText(worker)).toBe("1");
 	await harness.close();
 
-	// Opening the popup clears the badge; the card notice stays.
 	const popup2 = await openPopup(context, extensionId);
 	await expect.poll(async () => getBadgeText(worker)).toBe("");
-	// The change notice sits outside the disclosure on purpose: a seat that
-	// moved since the last check is news the user must not have to open a card
-	// to see. So this reads it on the resting card, unexpanded.
+
 	const card2 = favoriteCard(popup2, UUID_OPEN);
 	await expect(card2.locator("[data-change-notice]")).toHaveText(
 		"sisa 1 kursi, tadinya 38",

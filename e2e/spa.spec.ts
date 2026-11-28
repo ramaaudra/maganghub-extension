@@ -6,34 +6,10 @@ import {
 	test,
 } from "./fixtures";
 
-/**
- * Issue #8 e2e: the star toggle has to survive the real MagangHub SPA.
- *
- * MagangHub is Next.js: changing a filter or paginating swaps cards in without
- * a page load, and moving list ↔ detail is a client-side route change. The
- * content script's `main()` only runs on a real document load, so without
- * re-injection every one of those interactions silently drops the stars.
- *
- * These tests drive the page the way the SPA does — `history.pushState` for
- * navigation, direct DOM insertion for new cards — rather than reloading, so
- * they fail if re-injection regresses back to load-time-only.
- */
-
 const STAR_HOST = ".mh-lowongan-card .mh-favorite-host";
 
-/**
- * The element these tests swap content into, standing in for what MagangHub's
- * router replaces on a client-side navigation.
- *
- * The live page has no `<main>` and no `<section>` — the cards sit in a bare
- * `div.grid` inside `.mh-container` (2026-07-25 recon). Targeting a container
- * that isn't there fails silently: `innerHTML` never runs, the old cards stay,
- * and the assertion that follows reads as a re-injection bug rather than as a
- * broken test. Hence a single constant, asserted on before use.
- */
 const ROUTE_CONTAINER = ".mh-container";
 
-/** Markup of one Lowongan card, matching the recorded list fixture's shape. */
 function cardHtml(uuid: string, title: string): string {
 	return `
 		<a class="group block h-full" href="/magang-nasional/lowongan/${title
@@ -65,7 +41,6 @@ function cardHtml(uuid: string, title: string): string {
 		</a>`;
 }
 
-/** Swap the route container's contents, the way MagangHub's router does. */
 async function swapRoute(
 	page: import("@playwright/test").Page,
 	html: string,
@@ -89,11 +64,6 @@ test("stars re-inject after a client-side route change back to the list", async 
 	await page.goto(LIST_URL);
 	await expect(page.locator(STAR_HOST)).toHaveCount(3);
 
-	// Navigate to a detail page the way the SPA does: push the URL and swap the
-	// DOM, with no document load (so the content script does not re-run). The
-	// swapped-in markup carries the header block AND the share cluster, because
-	// that cluster is where the toggle mounts (issue #10) — an `<h1>` alone is
-	// not a detail page the extension can inject into.
 	await swapRoute(
 		page,
 		`<div class="flex flex-col sm:flex-row items-start gap-5">
@@ -106,7 +76,6 @@ test("stars re-inject after a client-side route change back to the list", async 
 
 	await expect(page.locator(".mh-favorite-detail-host")).toHaveCount(1);
 
-	// ...and back to the list, again without a load.
 	await swapRoute(
 		page,
 		`<div class="grid grid-cols-1 md:grid-cols-2 gap-5">${
@@ -129,7 +98,6 @@ test("stars inject into cards added dynamically by a filter or pagination", asyn
 	await page.goto(LIST_URL);
 	await expect(page.locator(STAR_HOST)).toHaveCount(3);
 
-	// A filter change appends a page of results without navigating.
 	await page.evaluate(
 		(html) => {
 			const grid = document.querySelector(".grid");
@@ -149,9 +117,6 @@ test("re-injection never double-injects a star into the same card", async ({
 	await page.goto(LIST_URL);
 	await expect(page.locator(STAR_HOST)).toHaveCount(3);
 
-	// Poke the DOM repeatedly around the existing cards. Every mutation wakes the
-	// observer; an injection that isn't idempotent stacks a second star on each
-	// card and this count goes past three.
 	await page.evaluate(() => {
 		const grid = document.querySelector(".grid");
 		if (!grid) throw new Error("card grid not found");
@@ -163,7 +128,7 @@ test("re-injection never double-injects a star into the same card", async ({
 	});
 
 	await expect(page.locator(STAR_HOST)).toHaveCount(3);
-	// Each card carries exactly one host, not merely three hosts overall.
+
 	const perCard = await page.evaluate(() =>
 		[...document.querySelectorAll(".mh-lowongan-card")].map(
 			(card) => card.querySelectorAll(".mh-favorite-host").length,
@@ -178,7 +143,6 @@ test("a star injected after a route change still toggles and persists", async ({
 	await serveFixture(page);
 	await page.goto(LIST_URL);
 
-	// Replace the list with a fresh card via a client-side route change.
 	await swapRoute(
 		page,
 		`<div class="grid grid-cols-1 md:grid-cols-2 gap-5">${cardHtml(
@@ -191,7 +155,6 @@ test("a star injected after a route change still toggles and persists", async ({
 	const host = page.locator(STAR_HOST);
 	await expect(host).toHaveCount(1);
 
-	// The re-injected star must be fully wired, not just present.
 	await host.click();
 	await expect(host).toHaveAttribute("data-filled", "true");
 });
@@ -199,10 +162,7 @@ test("a star injected after a route change still toggles and persists", async ({
 test("a star that replaces a swapped-out card still tracks storage", async ({
 	page,
 }) => {
-	// Cleanup regression (issue #8 AC: "cleanup on card removal"). Paginating
-	// repeatedly replaces the card list wholesale; the toggles registered for
-	// the discarded cards must not linger and must not keep the surviving ones
-	// from reflecting storage.
+
 	await serveFixture(page);
 	await page.goto(LIST_URL);
 	await expect(page.locator(STAR_HOST)).toHaveCount(3);
@@ -219,8 +179,6 @@ test("a star that replaces a swapped-out card still tracks storage", async ({
 		await expect(page.locator(STAR_HOST)).toHaveCount(1);
 	}
 
-	// The surviving star is the live one: toggling it persists, and the state
-	// round-trips through storage rather than being painted onto a stale node.
 	const host = page.locator(STAR_HOST);
 	await host.click();
 	await expect(host).toHaveAttribute("data-filled", "true");
@@ -232,21 +190,16 @@ test("a star that replaces a swapped-out card still tracks storage", async ({
 test("stars re-inject when MagangHub strips the host but leaves the card marker", async ({
 	page,
 }) => {
-	// MagangHub is React/Next. Our star host is foreign DOM. A re-render can
-	// remove the host child while the card element itself (and our
-	// `data-mh-star` marker on it) survives. If inject only checks the marker,
-	// the card is permanently starless until a full navigation rebuilds it.
+
 	await serveFixture(page);
 	await page.goto(LIST_URL);
 	await expect(page.locator(STAR_HOST)).toHaveCount(3);
 
-	// Strip hosts the way a hostile re-render does: host gone, marker stays.
 	await page.evaluate(() => {
 		for (const card of document.querySelectorAll(".mh-lowongan-card")) {
 			card.querySelectorAll(".mh-favorite-host").forEach((h) => h.remove());
 		}
-		// Nudge the MutationObserver (host removal already does; extra filler
-		// covers a race where the observer batch is coalesced).
+
 		const grid = document.querySelector(".grid");
 		if (grid) {
 			const filler = document.createElement("div");
@@ -255,7 +208,6 @@ test("stars re-inject when MagangHub strips the host but leaves the card marker"
 		}
 	});
 
-	// After the debounced rescan, every card must carry a star again.
 	await expect(page.locator(STAR_HOST)).toHaveCount(3);
 	const perCard = await page.evaluate(() =>
 		[...document.querySelectorAll(".mh-lowongan-card")].map((card) => ({
@@ -269,7 +221,6 @@ test("stars re-inject when MagangHub strips the host but leaves the card marker"
 		{ marked: true, hosts: 1 },
 	]);
 
-	// Re-injected star must still toggle — not a dead shell.
 	const first = page.locator(STAR_HOST).first();
 	await first.click();
 	await expect(first).toHaveAttribute("data-filled", "true");
@@ -278,15 +229,7 @@ test("stars re-inject when MagangHub strips the host but leaves the card marker"
 test("stars inject after SPA navigation from a non-Lowongan page into the list", async ({
 	page,
 }) => {
-	// MagangHub is Next.js. Clicking "Lowongan" from Beranda is a client-side
-	// route change — no document load, so a content script whose `matches` only
-	// covers `/magang-nasional/lowongan*` never runs. The user sees Peluang pills
-	// (server-rendered by MagangHub) but no stars, until a hard refresh reloads
-	// the document under the Lowongan URL and Chrome finally injects us.
-	//
-	// We match the whole origin and gate injection by path. This test lands on a
-	// non-Lowongan URL first (script attaches, injects nothing), then swaps into
-	// the list the way the SPA does, and asserts stars appear without a reload.
+
 	await serveFixture(page);
 	await page.goto("https://maganghub.kemnaker.go.id/");
 	await expect(page.locator(STAR_HOST)).toHaveCount(0);
@@ -322,7 +265,7 @@ test("detail toggle re-injects when the share cluster keeps the marker but loses
 		for (const host of document.querySelectorAll(".mh-favorite-detail-host")) {
 			host.remove();
 		}
-		// Marker `data-mh-favorite` stays on the share cluster parent.
+
 		const cluster = document.querySelector(
 			'div:has(> button[aria-label="Bagikan"])',
 		);

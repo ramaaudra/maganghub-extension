@@ -44,8 +44,6 @@ function favorite(over: Partial<Favorite> = {}): Favorite {
 
 describe("snapshotSeats", () => {
 	it("strips the label the extractor kept on the badge string", () => {
-		// This is the bug the popup showed as "Kuota Kuota: 1": savedSnapshot
-		// values are display strings that already contain their own label.
 		const seats = snapshotSeats(
 			snapshot({ kuota: "Kuota: 5", pelamar: "Pelamar: 0" }),
 		);
@@ -71,7 +69,6 @@ describe("snapshotSeats", () => {
 	});
 
 	it("treats an unparseable badge as missing, not zero", () => {
-		// "Kuota: -" must not read as a quota of 0, which would render "penuh".
 		const seats = snapshotSeats(snapshot({ kuota: "Kuota: -" }));
 		expect(seats.empty).toBe(true);
 	});
@@ -122,8 +119,6 @@ describe("favoriteSeats", () => {
 	});
 
 	it("falls back to the snapshot while the Favorite is cold", () => {
-		// The whole point of the fallback: a never-refreshed Favorite still shows
-		// the numbers the user saw on the card they starred.
 		const seats = favoriteSeats(
 			favorite({
 				savedSnapshot: snapshot({ kuota: "Kuota: 1", pelamar: "Pelamar: 0" }),
@@ -134,8 +129,6 @@ describe("favoriteSeats", () => {
 	});
 
 	it("falls back to the snapshot when a refresh ran but parsed no seats", () => {
-		// A failed refresh stamps lastChecked without numbers; the saved snapshot
-		// is then still the best reading available.
 		const seats = favoriteSeats(
 			favorite({
 				savedSnapshot: snapshot({ kuota: "Kuota: 7", pelamar: "Pelamar: 2" }),
@@ -198,7 +191,6 @@ describe("seatPressure", () => {
 	});
 
 	it("is tight at the same near-full threshold used for visual emphasis", () => {
-		// This is a seat-line emphasis threshold, not a separate quota status.
 		expect(seatPressure(liveSeats(live({ kuota: 10, pelamar: 8 })))).toBe(
 			"tight",
 		);
@@ -219,7 +211,6 @@ describe("seatPressure", () => {
 	it("is none when the reading cannot support a judgement", () => {
 		expect(seatPressure(liveSeats(live()))).toBe("none");
 		expect(seatPressure(liveSeats(live({ kuota: 5 })))).toBe("none");
-		// Kuota 0 is not a real listing shape — never divide into it.
 		expect(seatPressure(liveSeats(live({ kuota: 0, pelamar: 0 })))).toBe(
 			"none",
 		);

@@ -1,13 +1,3 @@
-/**
- * Renders the SakuMagang Route mark (ADR-0009) to PNG at every size the
- * manifest declares.
- *
- * The canonical vector lives in src/public/icon/route.svg. Chromium is used
- * only as the rasterizer so toolbar PNGs and the popup's SVG share one mark,
- * one palette, and one balanced viewBox.
- *
- * Run: node scripts/render-icon.mjs
- */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,10 +8,8 @@ const outDir = resolve(root, "src/public/icon");
 const routeSvgPath = resolve(root, "src/public/icon/route.svg");
 const routeSvg = await readFile(routeSvgPath, "utf8");
 
-/** Paper surface and Field Blue are fixed in the canonical SVG source. */
 const PAPER = "#f4f3ed";
 
-/** Sizes Chrome asks for: toolbar, Windows, extensions page, store/install. */
 const SIZES = [16, 32, 48, 128];
 
 function page(size) {

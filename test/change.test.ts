@@ -80,7 +80,6 @@ describe("hasMeaningfulChange", () => {
 	});
 
 	it("is false for a failed refresh (status unknown), even if numbers differ", () => {
-		// Failure path keeps last-known numbers but must not count as a change.
 		expect(
 			hasMeaningfulChange(
 				{
@@ -146,7 +145,6 @@ describe("formatChangeNotice", () => {
 	});
 
 	it('phrases a seat drop as "sisa N kursi, tadinya M"', () => {
-		// remaining 3 → 1
 		const current: LiveStatus = {
 			status: "belum_penuh",
 			kuota: 5,
@@ -177,7 +175,6 @@ describe("formatChangeNotice", () => {
 		};
 		expect(formatChangeNotice(fromSeats)).toBe("penuh sejak terakhir dicek");
 
-		// Over-subscribed still reads as full.
 		const over: LiveStatus = {
 			status: "penuh",
 			kuota: 50,
@@ -194,7 +191,6 @@ describe("formatChangeNotice", () => {
 	});
 
 	it("phrases a remaining drop to zero as full", () => {
-		// remaining ≤ 0 is full, even though registration can still be submitted.
 		const current: LiveStatus = {
 			status: "penuh",
 			kuota: 5,

@@ -14,8 +14,6 @@ let { icon, title, description, children }: Props = $props();
 </script>
 
 <div class="mh-empty-state px-4 py-10 text-center" data-empty-state>
-	<!-- Keep this semantic icon slot in every empty state. Its fixed 20px line
-	     plus 12px gap prevents the popup shell from moving between tabs. -->
 	<div
 		class="mx-auto mb-3 flex h-5 items-center justify-center text-muted-foreground"
 		aria-hidden="true"

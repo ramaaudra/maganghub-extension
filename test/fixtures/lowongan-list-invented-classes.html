@@ -4,25 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Lowongan Magang Nasional — MagangHub</title>
-    <!--
-      HISTORICAL fixture, kept as a REGRESSION CASE. This is what the list
-      fixture looked like while its inner field classes were provisional —
-      `.mh-lowongan-title`, `.mh-penyelenggara`, `.mh-lowongan-location`,
-      `.mh-lowongan-kuota`, `.mh-lowongan-pelamar`, `.mh-lowongan-logo`.
-
-      The 2026-07-25 camofox recon confirmed none of those classes exist on the
-      live page (docs/live-dom-recon-2026-07-25.md §2). This markup was never
-      MagangHub's; it was ours, and the extension was tuned to it, which is
-      exactly why the breakage stayed invisible — the e2e suite proved the
-      extension worked against our own assumption.
-
-      It earns its keep as a card shape the retuned selectors have never seen:
-      no h3-adjacent organizer <p>, no lucide map-pin, no Badge pills. Starring
-      such a card must still produce a Favorite (title survives via `h3`, logo
-      via `img`) with the unreachable fields empty — never a throw, never a
-      wrong value. `lowongan-list-altered.html` remains the harder case, where
-      even `.mh-lowongan-card` is renamed and health must go `degraded`.
-    -->
   </head>
   <body>
     <div id="__next">

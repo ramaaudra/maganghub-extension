@@ -26,7 +26,6 @@ describe("relativeTimeAgo", () => {
 describe("terakhirDicek", () => {
 	it("formats the gap as 'terakhir dicek X lalu'", () => {
 		const now = Date.parse("2026-01-05T00:00:00Z");
-		// 10 minutes before `now`.
 		expect(terakhirDicek("2026-01-04T23:50:00Z", now)).toBe(
 			"terakhir dicek 10 menit lalu",
 		);

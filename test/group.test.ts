@@ -9,17 +9,6 @@ import {
 } from "@/lib/group";
 import { type Favorite, SCHEMA_VERSION, type StatusLamar } from "@/lib/types";
 
-/**
- * Contract tests for the popup's per-Penyyelenggara grouping (issue #22 / C4).
- * Pure functions over Favorite[] — the browser-level behaviour (collapsing a
- * group, the header rendering) is covered by the e2e spec; here we pin the
- * threshold + summary contracts that are cheaper to enumerate than to drive.
- *
- * Prior art: `test/filter.test.ts`. The grouping composes AFTER search + sort,
- * so every test passes an already-ordered list (grouping preserves that order
- * both between groups and within one).
- */
-
 const fav = (over: {
 	uuid: string;
 	organizer: string;
@@ -53,7 +42,6 @@ const U = {
 	h: "88888888-8888-4888-8888-888888888888",
 };
 
-/** Flatten grouped items back to uuids, marking group boundaries with "|". */
 function uuidOutline(items: ReturnType<typeof groupFavorites>): string[] {
 	const out: string[] = [];
 	for (const item of items) {
@@ -76,9 +64,7 @@ describe("shouldGroup", () => {
 	});
 
 	it("does NOT group under location or stageSeats — strict sorts keep their order (audit W1)", () => {
-		// Under location the group would collect cards across cities and break
-		// the A→Z the label promises; under stageSeats it would mix urgency
-		// buckets inside one block. Cards stand alone instead.
+
 		expect(shouldGroup("location")).toBe(false);
 		expect(shouldGroup("stageSeats")).toBe(false);
 	});
@@ -131,9 +117,7 @@ describe("groupFavorites", () => {
 	});
 
 	it("keeps solo cards from small Penyelenggara in their sorted position", () => {
-		// PT Sedikit (2) sits between two PT Banyak favorites; the group still
-		// emits at PT Banyak's first appearance, and PT Sedikit's two solos
-		// stay in place.
+
 		const list = [
 			fav({ uuid: U.a, organizer: "PT Banyak" }),
 			fav({ uuid: U.b, organizer: "PT Sedikit" }),
@@ -145,7 +129,6 @@ describe("groupFavorites", () => {
 
 		const items = groupFavorites(list);
 
-		// Group at first PT Banyak (consuming d/e/f too), then the two solos.
 		expect(uuidOutline(items)).toEqual([
 			"|",
 			U.a,
@@ -159,7 +142,7 @@ describe("groupFavorites", () => {
 	});
 
 	it("preserves the within-group order the sort established", () => {
-		// Saved-newest-first order: f, e, d, a inside PT Banyak.
+
 		const list = [
 			fav({
 				uuid: U.a,
@@ -185,7 +168,7 @@ describe("groupFavorites", () => {
 
 		const items = groupFavorites(list);
 		if (items[0].kind !== "group") throw new Error("expected a group");
-		// Input order is preserved within the group (the sort already ran).
+
 		expect(items[0].favorites.map((x) => x.uuid)).toEqual([U.a, U.d, U.e, U.f]);
 	});
 
@@ -203,8 +186,6 @@ describe("groupFavorites", () => {
 
 		const items = groupFavorites(list);
 
-		// PT Alpha (4: a,c,e,g) and PT Beta (4: b,d,f,h) both group. Each group
-		// emits at its organizer's first appearance, consuming the rest.
 		expect(uuidOutline(items)).toEqual([
 			"|",
 			U.a,
@@ -239,8 +220,6 @@ describe("groupFavorites", () => {
 		expect(list.map((f) => f.uuid)).toEqual(snapshot);
 	});
 });
-
-// ─── Stage summary (issue #22 example: "3 aktif, 1 interview, 2 ditolak") ─────
 
 describe("summarizeStages", () => {
 	it("counts no-stage and Dilamar as aktif, and breaks out the other stages", () => {
@@ -291,12 +270,12 @@ describe("summarizeStages", () => {
 
 	it("ignores Status Kuota — a full listing the user never applied to is not 'ditolak'", () => {
 		const group = [
-			// full, no stage → aktif, not ditolak.
+
 			fav({ uuid: U.a, organizer: "PT", stage: undefined }),
-			// full + dilamar → still aktif (dilamar bucket).
+
 			fav({ uuid: U.b, organizer: "PT", stage: "dilamar" }),
 		];
-		// Force full liveStatus to prove it does not feed the summary.
+
 		group[0].liveStatus.status = "penuh";
 		group[1].liveStatus.status = "penuh";
 
@@ -352,8 +331,7 @@ describe("summaryText", () => {
 
 describe("groupFavorites + summary composition (reflects the active list)", () => {
 	it("the group summary reflects only the favorites in the passed-in list, not the whole storage set", () => {
-		// PT Banyak has 5 total, but a search narrows to 4 of them, all aktif.
-		// The summary must read "4 aktif" — the counts follow the filtered list.
+
 		const all = [
 			fav({ uuid: U.a, organizer: "PT Banyak", stage: "dilamar" }),
 			fav({ uuid: U.b, organizer: "PT Banyak", stage: undefined }),
@@ -361,7 +339,7 @@ describe("groupFavorites + summary composition (reflects the active list)", () =
 			fav({ uuid: U.d, organizer: "PT Banyak", stage: undefined }),
 			fav({ uuid: U.e, organizer: "PT Banyak", stage: "ditolak" }),
 		];
-		// Simulate a search that drops the interview favorite (c).
+
 		const filtered = all.filter((f) => f.uuid !== U.c);
 
 		const items = groupFavorites(filtered);
@@ -372,7 +350,7 @@ describe("groupFavorites + summary composition (reflects the active list)", () =
 	});
 
 	it("a Penyelenggara reduced to ≤3 by a search stops grouping (cards stand alone)", () => {
-		// 5 favorites from PT Banyak → group. A search narrowing to 3 → solos.
+
 		const all = [
 			fav({ uuid: U.a, organizer: "PT Banyak" }),
 			fav({ uuid: U.b, organizer: "PT Banyak" }),

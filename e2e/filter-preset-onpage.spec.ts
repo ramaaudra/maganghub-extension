@@ -1,8 +1,6 @@
 import { expect, LIST_URL, serveFixture, test } from "./fixtures";
 import { openPopup } from "./pages/popup";
 
-// `chrome` exists in the extension page context where `popup.evaluate` runs;
-// declare a minimal shape so evaluate bodies typecheck cleanly.
 declare const chrome: {
 	storage: {
 		local: {
@@ -42,8 +40,6 @@ test("injects Simpan filter immediately after Reset Filter with Route mark and S
 	await expect(host).toHaveAttribute("data-label", "Simpan filter");
 	await expect(host).toHaveAttribute("data-aria-label", /SakuMagang/i);
 
-	// Mounted immediately after MagangHub's "Reset Filter" button inside the
-	// active-filter chip row.
 	const isImmediatelyAfterReset = await page.evaluate(() => {
 		const resetBtn = [...document.querySelectorAll("button")].find(
 			(btn) => btn.textContent?.trim() === "Reset Filter",
@@ -67,7 +63,6 @@ test("clicking Simpan filter persists normalized URL without pagination, avoids 
 	const host = page.locator(SAVE_HOST);
 	await expect(host).toHaveAttribute("data-saved", "false");
 
-	// Scroll down slightly to confirm clicking never jumps or reloads the page.
 	await page.evaluate(() => {
 		document.body.style.minHeight = "2000px";
 		window.scrollTo(0, 120);
@@ -76,7 +71,6 @@ test("clicking Simpan filter persists normalized URL without pagination, avoids 
 	const urlBefore = page.url();
 	await host.click();
 
-	// Never navigates, reloads, or disturbs scroll position.
 	expect(page.url()).toBe(urlBefore);
 	expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
 	await expect(host).toHaveAttribute("data-saved", "true");
@@ -90,7 +84,6 @@ test("clicking Simpan filter persists normalized URL without pagination, avoids 
 		/Filter sudah tersimpan di SakuMagang.*Sarjana/i,
 	);
 
-	// Verify persisted storage record stripped `page=3`.
 	const popup = await openPopup(context, extensionId);
 	const storedAfterFirst = await popup.evaluate(async (key) => {
 		const data = await chrome.storage.local.get(key);
@@ -103,7 +96,6 @@ test("clicking Simpan filter persists normalized URL without pagination, avoids 
 	expect(storedAfterFirst[0].url).toContain("education_level");
 	expect(storedAfterFirst[0].url).toContain("city");
 
-	// Repeated clicks must never create a duplicate preset.
 	await host.click();
 	await host.click();
 	const storedAfterRepeat = await popup.evaluate(async (key) => {
@@ -112,7 +104,6 @@ test("clicking Simpan filter persists normalized URL without pagination, avoids 
 	}, FILTER_PRESETS_KEY);
 	expect(storedAfterRepeat).toHaveLength(1);
 
-	// Reloading reflects the resting saved label ("Filter tersimpan").
 	await page.reload();
 	await expect(host).toHaveAttribute("data-saved", "true");
 	await expect(host).toHaveAttribute("data-label", "Filter tersimpan");
@@ -135,8 +126,6 @@ test("tracks SPA active-filter bar removal/re-appearance, pushState URL changes,
 	await host.click();
 	await expect(host).toHaveAttribute("data-saved", "true");
 
-	// 1. Changing URL in place via history.pushState to an unsaved filter flips
-	//    data-saved to "false" without duplicating the host.
 	await page.evaluate((nextUrl) => {
 		history.pushState({}, "", nextUrl);
 	}, DIFFERENT_FILTERED_URL);
@@ -144,14 +133,12 @@ test("tracks SPA active-filter bar removal/re-appearance, pushState URL changes,
 	await expect(host).toHaveAttribute("data-saved", "false");
 	await expect(host).toHaveAttribute("data-label", "Simpan filter");
 
-	// Pushing back to the saved filter URL flips data-saved back to "true".
 	await page.evaluate((savedUrl) => {
 		history.pushState({}, "", savedUrl);
 	}, FILTERED_URL);
 	await expect(host).toHaveCount(1);
 	await expect(host).toHaveAttribute("data-saved", "true");
 
-	// 2. Removing the active-filter bar removes our host cleanly.
 	await page.evaluate(() => {
 		const resetBtn = [...document.querySelectorAll("button")].find(
 			(btn) => btn.textContent?.trim() === "Reset Filter",
@@ -160,7 +147,6 @@ test("tracks SPA active-filter bar removal/re-appearance, pushState URL changes,
 	});
 	await expect(host).toHaveCount(0);
 
-	// 3. Re-adding the active-filter bar re-injects the host in saved state.
 	await page.evaluate(() => {
 		const grid = document.querySelector(".grid");
 		if (!grid) throw new Error("card grid not found");
@@ -173,7 +159,6 @@ test("tracks SPA active-filter bar removal/re-appearance, pushState URL changes,
 	await expect(host).toHaveCount(1);
 	await expect(host).toHaveAttribute("data-saved", "true");
 
-	// 4. Deleting the preset in storage flips data-saved back to "false" live.
 	const popup = await openPopup(context, extensionId);
 	await popup.evaluate(async (key) => {
 		await chrome.storage.local.set({ [key]: [] });
@@ -181,7 +166,6 @@ test("tracks SPA active-filter bar removal/re-appearance, pushState URL changes,
 	await expect(host).toHaveAttribute("data-saved", "false");
 	await expect(host).toHaveAttribute("data-label", "Simpan filter");
 
-	// 5. Navigating to an unfiltered Lowongan URL removes the host cleanly.
 	await page.evaluate((unfilteredUrl) => {
 		history.pushState({}, "", unfilteredUrl);
 	}, LIST_URL);
@@ -201,8 +185,6 @@ test("syncs UI-to-UI: saving on-page appears in popup Filter tab and deleting in
 	await host.click();
 	await expect(host).toHaveAttribute("data-saved", "true");
 
-	// Open the popup and switch to the Filter tab: the preset saved on-page
-	// must be immediately visible in the popup UI.
 	const popup = await openPopup(context, extensionId);
 	const filterTab = popup.getByRole("tab", { name: /^Filter/ });
 	await expect(filterTab).toContainText("(1)");
@@ -216,13 +198,11 @@ test("syncs UI-to-UI: saving on-page appears in popup Filter tab and deleting in
 		"Aktif di tab ini",
 	);
 
-	// Delete the preset through the popup's inline confirmation (Hapus -> Ya, hapus).
 	await card.getByRole("button", { name: /Hapus preset Sarjana/ }).click();
 	await card.getByRole("button", { name: /Ya, hapus preset Sarjana/ }).click();
 
 	await expect(popup.locator("[data-preset-id]")).toHaveCount(0);
 
-	// The on-page Simpan filter button immediately flips back to unsaved state.
 	await expect(host).toHaveAttribute("data-saved", "false");
 	await expect(host).toHaveAttribute("data-label", "Simpan filter");
 });
@@ -249,8 +229,6 @@ test("serializes concurrent Simpan filter clicks across two MagangHub tabs witho
 		await expect(hostOne).toHaveAttribute("data-saved", "false");
 		await expect(hostTwo).toHaveAttribute("data-saved", "false");
 
-		// Trigger both content-script saves concurrently so they race through
-		// the background service worker's serialized writer.
 		await Promise.all([hostOne.click(), hostTwo.click()]);
 
 		await expect(hostOne).toHaveAttribute("data-saved", "true");
@@ -279,24 +257,20 @@ test("injects nothing and keeps health ok when Reset Filter is absent (unfiltere
 }) => {
 	await serveFixture(page);
 
-	// Unfiltered list page
 	await page.goto(LIST_URL);
 	await expect(page.locator(".mh-lowongan-card .mh-favorite-host")).toHaveCount(
 		3,
 	);
 	await expect(page.locator(SAVE_HOST)).toHaveCount(0);
 
-	// Keyword-only search where MagangHub omits "Reset Filter"
 	await page.goto(`${LIST_URL}?keyword=frontend`);
 	const firstStar = page.locator(".mh-lowongan-card .mh-favorite-host").first();
 	await expect(firstStar).toHaveAttribute("data-filled", "false");
 	await expect(page.locator(SAVE_HOST)).toHaveCount(0);
 
-	// Card stars remain fully functional.
 	await firstStar.click();
 	await expect(firstStar).toHaveAttribute("data-filled", "true");
 
-	// Extension health stays "ok" (never degraded by absent Reset Filter).
 	const popup = await openPopup(context, extensionId);
 	const health = await popup.evaluate(async () => {
 		const data = await chrome.storage.local.get("__health");

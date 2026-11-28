@@ -30,9 +30,7 @@ describe("migrateFavorite", () => {
 
 		expect(migrated.schemaVersion).toBe(SCHEMA_VERSION);
 		expect(migrated.catatan).toBe("");
-		// v1→v2 adds not_applied, then v3→v4 maps not_applied → no stage.
 		expect(migrated.statusLamar).toBeUndefined();
-		// Untouched fields carry over unchanged.
 		expect(migrated.uuid).toBe(v1.uuid);
 		expect(migrated.detailUrl).toBe(v1.detailUrl);
 		expect(migrated.savedSnapshot).toEqual(v1.savedSnapshot);
@@ -60,10 +58,8 @@ describe("migrateFavorite", () => {
 
 		expect(migrated.schemaVersion).toBe(SCHEMA_VERSION);
 		expect(migrated.liveStatus).toEqual(initialLiveStatus());
-		// v2 fields carry over unchanged.
 		expect(migrated.uuid).toBe(v2.uuid);
 		expect(migrated.catatan).toBe("catatan lama");
-		// v2's not_applied → v3→v4 no stage.
 		expect(migrated.statusLamar).toBeUndefined();
 		expect(migrated.savedSnapshot).toEqual(v2.savedSnapshot);
 	});
@@ -127,14 +123,11 @@ describe("migrateFavorite", () => {
 		for (const rec of [applied, notApplied]) {
 			const migrated = migrateFavorite(rec);
 			expect(migrated.schemaVersion).toBe(SCHEMA_VERSION);
-			// previousSample is additive: old records carry none.
 			expect(migrated.liveStatus.previousSample).toBeUndefined();
 		}
 	});
 
 	it("v3→v4 migration is idempotent: re-running the step on a v4 record is a no-op", () => {
-		// A v4 record at the current schema does not loop — migrateFavorite returns
-		// it untouched, so there is no second mapping of `dilamar`/`undefined`.
 		const v4: Favorite = {
 			schemaVersion: SCHEMA_VERSION,
 			uuid: "f3a4b5c6-d7e8-4f9a-0b1c-2d3e4f5a6b7c",
@@ -178,7 +171,6 @@ describe("migrateFavorite", () => {
 
 		expect(migrated.schemaVersion).toBe(SCHEMA_VERSION);
 		expect(migrated.archivedAt).toBeNull();
-		// No existing field is touched — the step is purely additive.
 		expect(migrated.uuid).toBe(v4.uuid);
 		expect(migrated.statusLamar).toBe("dilamar");
 		expect(migrated.savedSnapshot).toEqual(v4.savedSnapshot);

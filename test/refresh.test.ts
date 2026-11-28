@@ -95,7 +95,6 @@ describe("toLiveStatus", () => {
 		const live = toLiveStatus(response, previous, now);
 		expect(live.status).toBe("unknown");
 		expect(live.lastError).toBe("HTTP 503");
-		// No data loss — last-known numbers preserved on failure.
 		expect(live.kuota).toBe(50);
 		expect(live.pelamar).toBe(12);
 		expect(live.batch).toBe("Batch 1 · 2026");
@@ -170,7 +169,6 @@ describe("toLiveStatus", () => {
 		};
 		const live = toLiveStatus(response, previous, now);
 		expect(live.status).toBe("unknown");
-		// Existing previousSample preserved; the failed sample is not recorded.
 		expect(live.previousSample).toEqual(previous.previousSample);
 	});
 
@@ -214,12 +212,8 @@ describe("toLiveStatus", () => {
 			"2026-01-02T00:00:00Z",
 		);
 		expect(atChange.previousSample?.pelamar).toBe(2);
-		// changedAt is the moment the change was observed, not the prior sample's `at`.
 		expect(atChange.changedAt).toBe("2026-01-02T00:00:00Z");
 
-		// Later: a no-change refresh re-confirms the same numbers. lastChecked
-		// advances to 2026-01-08; changedAt must stay frozen at the change moment so
-		// the toolbar badge does not re-count the already-seen change.
 		const noChangeResponse: OffscreenResponse = {
 			ok: true,
 			uuid: "c1",

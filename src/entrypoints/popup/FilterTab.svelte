@@ -90,8 +90,6 @@ $effect(() => {
 });
 
 $effect(() => {
-	// If the active tab stops having an unsaved filter (e.g. saved from another
-	// surface or navigated away), close the inline save form cleanly.
 	if (!activeFilter || matchingPreset) {
 		saveFormOpen = false;
 		saveError = null;
@@ -223,7 +221,6 @@ const outlineButtonClass =
 </script>
 
 <div class="space-y-2.5">
-	<!-- Persistent polite live region for save/rename/update/delete confirmations. -->
 	<div
 		role="status"
 		aria-live="polite"
