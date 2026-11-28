@@ -1,4 +1,5 @@
 import {
+	ACTIVE_FILTER_ROW_SELECTOR,
 	CARD_BADGE_LABELS,
 	CARD_BADGE_SELECTOR,
 	CARD_LOCATION_SELECTORS,
@@ -7,6 +8,8 @@ import {
 	FIELD_SELECTORS,
 	type FieldSelectors,
 	INFO_ROW_LABELS,
+	RESET_FILTER_BUTTON_TEXT,
+	SAVE_FILTER_HOST_CLASS,
 	SHARE_CLUSTER_SELECTORS,
 	STAGE_SIDEBAR_LANDMARKS,
 } from "./constants";
@@ -189,7 +192,10 @@ export function findShareCluster(root: ParentNode): HTMLElement | null {
 export function findStageSidebar(root: ParentNode): HTMLElement | null {
 	// Layer 1: the "Alur Lamaran" h3 → closest space-y-5 ancestor.
 	for (const h3 of root.querySelectorAll("h3")) {
-		if (normalizeWhitespace(h3.textContent ?? "") === STAGE_SIDEBAR_LANDMARKS.alurLamaranHeading) {
+		if (
+			normalizeWhitespace(h3.textContent ?? "") ===
+			STAGE_SIDEBAR_LANDMARKS.alurLamaranHeading
+		) {
 			const sidebar = h3.closest<HTMLElement>("div.space-y-5");
 			if (sidebar) return sidebar;
 		}
@@ -223,6 +229,66 @@ export function findStageSidebar(root: ParentNode): HTMLElement | null {
 	}
 
 	return null;
+}
+
+export interface ResetFilterAnchor {
+	container: HTMLElement;
+	resetButton: HTMLButtonElement;
+}
+
+/**
+ * Locate MagangHub's "Reset Filter" button and its active-filter chip row
+ * container on the Lowongan list page, or null when absent (issue #24).
+ *
+ * Layered so it prefers the confirmed `div.flex.flex-wrap` active-filter row
+ * when multiple "Reset Filter" buttons exist (e.g. a hidden mobile drawer),
+ * and falls back to any visible button's `parentElement` if Tailwind classes
+ * change. Skips hidden buttons and anything inside our own injected host.
+ *
+ * Returning null is normal on unfiltered pages and keyword-only searches —
+ * callers must never report `degraded` health when this returns null.
+ */
+export function findResetFilterAnchor(
+	root: ParentNode,
+): ResetFilterAnchor | null {
+	const targetText = RESET_FILTER_BUTTON_TEXT.toLowerCase();
+	let fallback: ResetFilterAnchor | null = null;
+
+	for (const button of root.querySelectorAll<HTMLButtonElement>("button")) {
+		if (button.closest(`.${SAVE_FILTER_HOST_CLASS}`)) continue;
+		if (isHiddenElement(button)) continue;
+
+		const text = normalizeWhitespace(button.textContent ?? "").toLowerCase();
+		if (text !== targetText) continue;
+
+		const parent = button.parentElement;
+		if (!parent) continue;
+
+		if (parent.matches(ACTIVE_FILTER_ROW_SELECTOR)) {
+			return { container: parent, resetButton: button };
+		}
+		if (!fallback) {
+			fallback = { container: parent, resetButton: button };
+		}
+	}
+
+	return fallback;
+}
+
+function isHiddenElement(el: HTMLElement): boolean {
+	if (el.hidden || el.getAttribute("aria-hidden") === "true") return true;
+	if (el.closest("[hidden], [aria-hidden='true']")) return true;
+	let current: HTMLElement | null = el;
+	while (current) {
+		if (
+			current.style.display === "none" ||
+			current.style.visibility === "hidden"
+		) {
+			return true;
+		}
+		current = current.parentElement;
+	}
+	return false;
 }
 
 /**
