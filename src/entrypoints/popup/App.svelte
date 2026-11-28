@@ -2,6 +2,7 @@
 import {
 	Archive02Icon,
 	ArrowDown01Icon,
+	Coffee02Icon,
 	Loading03Icon,
 	Search01Icon,
 	StarIcon,
@@ -785,22 +786,45 @@ function tabClass(selected: boolean): string {
     </CollapsibleTrigger>
     <CollapsibleContent>
       <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-        SakuMagang tidak pernah meminta atau mengakses password SiapKerja.
-        Favorite, Catatan, dan Status Lamar tersimpan lokal di browser ini.
+        Agar akun SiapKerja tetap aman, login dan melamar tetap dilakukan
+        langsung di situs resmi MagangHub. SakuMagang tidak pernah meminta atau
+        melihat password kamu.
       </p>
       <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-        SakuMagang adalah ekstensi pihak ketiga, bukan produk resmi MagangHub.
+        Favorite, Catatan, dan Status Lamar hanya disimpan di browser perangkat
+        ini dan tidak dikirim ke mana pun.
+      </p>
+      <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+        SakuMagang dibuat secara independen, bukan produk resmi MagangHub.
       </p>
     </CollapsibleContent>
   </Collapsible>
 
-  <a
-    class="mt-1.5 block w-fit text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-    href="https://ramaaudra.vercel.app"
-    target="_blank"
-    rel="noopener noreferrer"
-    data-creator-link
-  >
-    Created by @ramaaudra
-  </a>
+  <div class="mt-1.5 flex min-w-0 items-center justify-between gap-2">
+    <a
+      class="shrink-0 text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+      href="https://ramaaudra.vercel.app"
+      target="_blank"
+      rel="noopener noreferrer"
+      data-creator-link
+    >
+      Created by @ramaaudra
+    </a>
+    <a
+      class="inline-flex shrink-0 items-center gap-1 text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+      href="https://trakteer.id/rama%20audra"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Traktir kopi di Trakteer"
+      data-support-link
+    >
+      <HugeiconsIcon
+        icon={Coffee02Icon}
+        strokeWidth={2}
+        class="size-3.5 shrink-0"
+        aria-hidden="true"
+      />
+      <span>Traktir kopi</span>
+    </a>
+  </div>
 </footer>

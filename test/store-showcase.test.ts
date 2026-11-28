@@ -32,6 +32,8 @@ describe("Chrome Web Store showcase", () => {
 		expect(html).toContain("Buka di MagangHub");
 		expect(html).toContain("Created by @ramaaudra");
 		expect(html).toContain('href="https://ramaaudra.vercel.app"');
+		expect(html).toContain("Traktir kopi");
+		expect(html).toContain('href="https://trakteer.id/rama%20audra"');
 	});
 
 	it("keeps decorative mockup controls out of keyboard and assistive navigation", async () => {

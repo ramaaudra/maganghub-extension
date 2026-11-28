@@ -7,7 +7,7 @@ import { openCard, openPopup } from "./pages/popup";
 // the extension, never via a third-party helper that would ask for the
 // SiapKerja password).
 
-test("the popup shows the creator attribution in the footer", async ({
+test("the popup shows the creator attribution and support link in the footer", async ({
 	context,
 	extensionId,
 }) => {
@@ -20,6 +20,16 @@ test("the popup shows the creator attribution in the footer", async ({
 	);
 	await expect(creator).toHaveAttribute("target", "_blank");
 	await expect(creator).toHaveAttribute("rel", /noopener/);
+
+	const support = popup.getByRole("link", { name: "Traktir kopi" });
+	await expect(support).toBeVisible();
+	await expect(support).toHaveAttribute(
+		"href",
+		"https://trakteer.id/rama%20audra",
+	);
+	await expect(support).toHaveAttribute("target", "_blank");
+	await expect(support).toHaveAttribute("rel", /noopener/);
+	await expect(support).toHaveAttribute("title", "Traktir kopi di Trakteer");
 });
 
 test("the popup keeps trust details behind the disclosure", async ({
@@ -37,13 +47,13 @@ test("the popup keeps trust details behind the disclosure", async ({
 
 	await summary.click();
 	await expect(content).toContainText(
-		"SakuMagang tidak pernah meminta atau mengakses password SiapKerja.",
+		"Agar akun SiapKerja tetap aman, login dan melamar tetap dilakukan langsung di situs resmi MagangHub. SakuMagang tidak pernah meminta atau melihat password kamu.",
 	);
 	await expect(content).toContainText(
-		"Favorite, Catatan, dan Status Lamar tersimpan lokal di browser ini.",
+		"Favorite, Catatan, dan Status Lamar hanya disimpan di browser perangkat ini dan tidak dikirim ke mana pun.",
 	);
 	await expect(content).toContainText(
-		"SakuMagang adalah ekstensi pihak ketiga, bukan produk resmi MagangHub.",
+		"SakuMagang dibuat secara independen, bukan produk resmi MagangHub.",
 	);
 });
 
@@ -94,7 +104,7 @@ test('each Favorite has an "open official detail" link to its MagangHub detail p
 	}
 });
 
-test("the creator attribution is present even with no favorites (empty state)", async ({
+test("the creator attribution and support link stay visible in empty and archive states", async ({
 	context,
 	extensionId,
 }) => {
@@ -103,4 +113,11 @@ test("the creator attribution is present even with no favorites (empty state)", 
 	await expect(
 		popup.getByRole("link", { name: "Created by @ramaaudra" }),
 	).toBeVisible();
+	await expect(popup.getByRole("link", { name: "Traktir kopi" })).toBeVisible();
+
+	await popup.getByRole("tab", { name: /Arsip/i }).click();
+	await expect(
+		popup.getByRole("link", { name: "Created by @ramaaudra" }),
+	).toBeVisible();
+	await expect(popup.getByRole("link", { name: "Traktir kopi" })).toBeVisible();
 });

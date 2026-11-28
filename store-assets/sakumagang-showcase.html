@@ -872,20 +872,38 @@
     }
 
     .popup-trust {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       margin: 7px 0 0;
       color: #737373;
       font-size: 11px;
       line-height: 1.35;
     }
 
-    .creator-link {
+    .creator-link,
+    .support-link {
       color: inherit;
-      text-decoration: underline;
+      text-decoration: none;
       text-underline-offset: 2px;
     }
 
-    .creator-link:hover {
+    .support-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .support-link .icon {
+      width: 13px;
+      height: 13px;
+    }
+
+    .creator-link:hover,
+    .support-link:hover {
       color: #0f1729;
+      text-decoration: underline;
     }
 
     .stage-card {
@@ -1657,6 +1675,11 @@
         <circle cx="18" cy="19" r="2.5" />
         <path d="m8.3 10.9 7.4-4.7M8.3 13.1l7.4 4.7" />
       </symbol>
+      <symbol id="icon-coffee" viewBox="0 0 24 24">
+        <path d="M18.25 10.5h1.39c1.85 0 2.4.27 2.36 1.58-.08 2.19-1.06 4.72-5 5.42" />
+        <path d="M5.95 20.61C2.57 18.02 2.07 14.34 2 10.5c-.03-1.66.45-2 2.66-2h10.68c2.21 0 2.69.34 2.66 2-.07 3.84-.57 7.52-3.95 10.11-.96.74-1.77.89-3.13.89H9.08c-1.36 0-2.17-.15-3.13-.89Z" />
+        <path d="M11.31 2.5c-.55.34-1.31 1.5-1.31 3M7.54 4S7 4.5 7 5.5M14 4c-.27.17-.5 1-.5 1.5" />
+      </symbol>
     </defs>
   </svg>
 
@@ -1907,7 +1930,7 @@
       </main>
       <footer class="popup-footer">
         <div class="popup-footer-row"><button class="outline-button" type="button">Ekspor cadangan</button><button class="outline-button" type="button">Impor</button><a class="safe-link" href="#scene-5">Kenapa SakuMagang tidak minta password?</a></div>
-        <p class="popup-trust"><a class="creator-link" href="https://ramaaudra.vercel.app" target="_blank" rel="noopener noreferrer">Created by @ramaaudra</a></p>
+        <p class="popup-trust"><a class="creator-link" href="https://ramaaudra.vercel.app" target="_blank" rel="noopener noreferrer">Created by @ramaaudra</a><a class="support-link" href="https://trakteer.id/rama%20audra" target="_blank" rel="noopener noreferrer" title="Traktir kopi di Trakteer"><svg aria-hidden="true" class="icon"><use href="#icon-coffee" /></svg><span>Traktir kopi</span></a></p>
       </footer>
     </div>
     <div class="scene-three-callout"><strong>Sama seperti UI produksi</strong>Sudut tajam, Geist, satu aksen biru, dan kartu ringkas tiga baris.</div>
