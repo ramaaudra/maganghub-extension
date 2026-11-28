@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.1] (2026-11-28)
+
+### Popup
+
+- Memperbaiki deteksi tab Lowongan aktif saat Chrome tidak memberikan URL pada
+  tab yang sedang aktif, agar konteks filter tetap terbaca di popup.
+
+### Packaging
+
+- Menaikkan versi extension ke `0.4.1`.
+
 ## [0.4.0] (2026-11-28)
 
 ### Filter Lowongan
