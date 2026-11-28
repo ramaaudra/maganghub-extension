@@ -800,9 +800,9 @@ function tabClass(selected: boolean): string {
     </CollapsibleContent>
   </Collapsible>
 
-  <div class="mt-1.5 flex min-w-0 items-center justify-between gap-2">
+  <div class="mt-1.5 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
     <a
-      class="shrink-0 text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+      class="min-w-0 max-w-full text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
       href="https://ramaaudra.vercel.app"
       target="_blank"
       rel="noopener noreferrer"
@@ -811,7 +811,7 @@ function tabClass(selected: boolean): string {
       Created by @ramaaudra
     </a>
     <a
-      class="inline-flex shrink-0 items-center gap-1 text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+      class="inline-flex min-w-0 max-w-full items-center gap-1 text-xs leading-snug text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
       href="https://trakteer.id/rama%20audra"
       target="_blank"
       rel="noopener noreferrer"
@@ -824,7 +824,7 @@ function tabClass(selected: boolean): string {
         class="size-3.5 shrink-0"
         aria-hidden="true"
       />
-      <span>Traktir kopi</span>
+      <span class="min-w-0">Traktir kopi</span>
     </a>
   </div>
 </footer>
