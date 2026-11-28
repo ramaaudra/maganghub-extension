@@ -5,6 +5,7 @@ import {
 	extractSnapshot,
 	extractUuidFromHref,
 	findDetailHeader,
+	findResetFilterAnchor,
 	findShareCluster,
 	findStageSidebar,
 } from "@/lib/extract";
@@ -377,5 +378,125 @@ describe("extractDetailSnapshot", () => {
 		expect(snap.location).toBe("");
 		expect(snap.kuota).toBeUndefined();
 		expect(snap.pelamar).toBeUndefined();
+	});
+});
+
+describe("findResetFilterAnchor", () => {
+	const buildPage = (html: string): Document =>
+		new DOMParser().parseFromString(html, "text/html");
+
+	it("locates MagangHub's Reset Filter button and active-filter chip row container", () => {
+		const doc = buildPage(`
+			<div class="mh-container py-6">
+				<div class="flex flex-wrap items-center gap-2 mb-4" data-filter-row>
+					<span class="inline-flex items-center rounded-full">Jenjang: Sarjana</span>
+					<button type="button" class="text-sm font-medium text-primary hover:underline">Reset Filter</button>
+				</div>
+			</div>`);
+
+		const anchor = findResetFilterAnchor(doc);
+		expect(anchor).not.toBeNull();
+		expect(anchor?.container.hasAttribute("data-filter-row")).toBe(true);
+		expect(anchor?.resetButton.tagName).toBe("BUTTON");
+		expect(anchor?.resetButton.textContent?.trim()).toBe("Reset Filter");
+	});
+
+	it("matches Reset Filter case-insensitively with extra whitespace or leading icons", () => {
+		const doc = buildPage(`
+			<div class="flex flex-wrap items-center gap-2" data-filter-row>
+				<button type="button">
+					<svg aria-hidden="true"></svg>
+					<span>  reset   FILTER </span>
+				</button>
+			</div>`);
+
+		const anchor = findResetFilterAnchor(doc);
+		expect(anchor?.container.hasAttribute("data-filter-row")).toBe(true);
+	});
+
+	it("falls back to the button's parentElement if MagangHub renames Tailwind classes", () => {
+		const doc = buildPage(`
+			<div class="active-chips-v2" data-fallback-row>
+				<button type="button">Reset Filter</button>
+			</div>`);
+
+		const anchor = findResetFilterAnchor(doc);
+		expect(anchor?.container.hasAttribute("data-fallback-row")).toBe(true);
+	});
+
+	it("prefers the flex-wrap active-filter row when another Reset Filter button exists elsewhere", () => {
+		const doc = buildPage(`
+			<aside class="sidebar" data-sidebar-reset>
+				<button type="button">Reset Filter</button>
+			</aside>
+			<div class="flex flex-wrap items-center gap-2 mb-4" data-chip-row>
+				<span>Lokasi: Kota Jakarta Selatan</span>
+				<button type="button">Reset Filter</button>
+			</div>`);
+
+		const anchor = findResetFilterAnchor(doc);
+		expect(anchor?.container.hasAttribute("data-chip-row")).toBe(true);
+	});
+
+	it("ignores hidden buttons and buttons inside SakuMagang's own save-filter host", () => {
+		const doc = buildPage(`
+			<div class="flex flex-wrap items-center gap-2" hidden>
+				<button type="button">Reset Filter</button>
+			</div>
+			<div class="flex flex-wrap items-center gap-2">
+				<button type="button" style="display: none">Reset Filter</button>
+				<div class="mh-save-filter-host">
+					<button type="button">Reset Filter</button>
+				</div>
+			</div>`);
+
+		expect(findResetFilterAnchor(doc)).toBeNull();
+	});
+
+	it("skips Reset Filter buttons inside CSS-hidden containers in favor of the visible active-filter row", () => {
+		const container = document.createElement("div");
+		container.innerHTML = `
+			<style>
+				.hidden { display: none; }
+				.drawer-closed { display: none; }
+				.ghost-row { visibility: hidden; }
+			</style>
+			<div class="hidden">
+				<div class="flex flex-wrap items-center gap-2" data-hidden-tailwind>
+					<button type="button">Reset Filter</button>
+				</div>
+			</div>
+			<div class="drawer-closed">
+				<div class="flex flex-wrap items-center gap-2" data-hidden-css>
+					<button type="button">Reset Filter</button>
+				</div>
+			</div>
+			<div class="ghost-row">
+				<div class="flex flex-wrap items-center gap-2" data-hidden-visibility>
+					<button type="button">Reset Filter</button>
+				</div>
+			</div>
+			<div class="flex flex-wrap items-center gap-2 mb-4" data-visible-row>
+				<span>Jenjang: Sarjana</span>
+				<button type="button">Reset Filter</button>
+			</div>`;
+		document.body.append(container);
+		try {
+			const anchor = findResetFilterAnchor(document.body);
+			expect(anchor).not.toBeNull();
+			expect(anchor?.container.hasAttribute("data-visible-row")).toBe(true);
+		} finally {
+			container.remove();
+		}
+	});
+
+	it("returns null when Reset Filter is absent (unfiltered or keyword-only list)", () => {
+		const doc = buildPage(`
+			<div class="mh-container py-6">
+				<button type="button">Urutkan</button>
+				<button type="button">Reset</button>
+			</div>`);
+
+		expect(findResetFilterAnchor(doc)).toBeNull();
 	});
 });

@@ -4,6 +4,8 @@ import {
 	CARD_SELECTOR,
 	DETAIL_HOST_CLASS,
 	DETAIL_INJECTED_ATTR,
+	SAVE_FILTER_HOST_CLASS,
+	SAVE_FILTER_INJECTED_ATTR,
 	STAGE_HOST_CLASS,
 	STAGE_INJECTED_ATTR,
 	STAR_HOST_CLASS,
@@ -15,21 +17,32 @@ import {
 	extractSnapshot,
 	extractUuidFromHref,
 	findDetailHeader,
+	findResetFilterAnchor,
 	findShareCluster,
 	findStageSidebar,
 } from "@/lib/extract";
+import {
+	FILTER_PRESETS_KEY,
+	findPresetByUrl,
+	normalizeLowonganFilterUrl,
+	type SavedFilterPreset,
+	saveFilterPreset,
+} from "@/lib/filter-presets";
 import {
 	assessDetailMarkup,
 	assessListMarkup,
 	type HealthStatus,
 	reportHealth,
 } from "@/lib/health";
+import { renderHugeiconDataUri, renderHugeiconSvg } from "@/lib/icon-svg";
 import {
 	type FavoriteV1,
 	type FavoriteV2,
 	type FavoriteV3,
 	migrateFavorite,
 } from "@/lib/migrations";
+import { STAGE_SELECT_OPTIONS } from "@/lib/stage";
+import { composeStarTitle } from "@/lib/star-title";
 import {
 	createFavorite,
 	FAVORITE_KEY_PREFIX,
@@ -39,10 +52,8 @@ import {
 	setFavorite,
 	setStatusLamar,
 } from "@/lib/storage";
-import { STAGE_SELECT_OPTIONS } from "@/lib/stage";
-import { composeStarTitle } from "@/lib/star-title";
 import type { Favorite, StatusLamar } from "@/lib/types";
-import { renderHugeiconDataUri, renderHugeiconSvg } from "@/lib/icon-svg";
+import routeMarkSvgRaw from "@/public/icon/route.svg?raw";
 
 /**
  * Content script for MagangHub Lowongan pages.
@@ -108,7 +119,10 @@ function scan(): void {
 	// Origin-wide match + path gate (see defineContentScript matches). On Beranda
 	// etc. we stay silent: no inject, no health write. Health is a statement about
 	// the Lowongan surface the user is looking at, not about MagangHub in general.
-	if (!isLowonganSurface(location.pathname)) return;
+	if (!isLowonganSurface(location.pathname)) {
+		removeSaveFilterHosts();
+		return;
+	}
 	const pathUuid = extractUuidFromHref(location.pathname);
 	const health = pathUuid ? scanDetail(pathUuid) : scanList();
 
@@ -129,10 +143,12 @@ let lastReportedHealth: HealthStatus | undefined;
 
 function scanList(): HealthStatus {
 	injectStars();
+	syncSaveFilterButton();
 	return assessListMarkup(document.body);
 }
 
 function scanDetail(uuid: string): HealthStatus {
+	removeSaveFilterHosts();
 	injectDetailToggle(uuid);
 	injectStageCard(uuid);
 	// A detail page also renders a "Lowongan Serupa" grid of the same
@@ -182,6 +198,11 @@ function watchForChanges(): void {
 
 	// Back/forward. A real event, so it crosses into the isolated world.
 	window.addEventListener("popstate", scheduleScan);
+
+	// Chromium's Navigation API surfaces main-world pushState/replaceState
+	// transitions even when the page doesn't mutate the DOM alongside them.
+	const nav = (window as Window & { navigation?: EventTarget }).navigation;
+	nav?.addEventListener("currententrychange", scheduleScan);
 
 	// Same-world pushState/replaceState (e.g. a link we handle ourselves).
 	for (const method of ["pushState", "replaceState"] as const) {
@@ -274,6 +295,13 @@ function pruneDetachedUpdaters(): void {
 function setupStorageSync(): void {
 	browser.storage.onChanged.addListener((changes, areaName) => {
 		if (areaName !== "local") return;
+		if (Object.hasOwn(changes, FILTER_PRESETS_KEY) && activeSaveFilter) {
+			if (activeSaveFilter.host.isConnected) {
+				void refreshSaveFilterState(activeSaveFilter, location.href);
+			} else {
+				removeSaveFilterHosts();
+			}
+		}
 		for (const key of Object.keys(changes)) {
 			if (!key.startsWith(FAVORITE_KEY_PREFIX)) continue;
 			const uuid = key.slice(FAVORITE_KEY_PREFIX.length);
@@ -297,7 +325,9 @@ function setupStorageSync(): void {
 /** Inject a star into every card on the page. Idempotent per card. */
 function injectStars(): void {
 	const cards = document.querySelectorAll<HTMLElement>(CARD_SELECTOR);
-	cards.forEach((card) => injectStarIntoCard(card));
+	for (const card of cards) {
+		injectStarIntoCard(card);
+	}
 }
 
 function injectStarIntoCard(card: HTMLElement): void {
@@ -338,6 +368,286 @@ function injectStarIntoCard(card: HTMLElement): void {
 	void reflectState(uuid, apply, state);
 	registerUpdater(uuid, apply, host);
 	attachStarToggle(card, uuid, anchor, host, button, state);
+}
+
+// ──────────── List page: "Simpan filter" beside "Reset Filter" ─────────────
+
+const SAVE_FILTER_ATTRIBUTION = "SakuMagang";
+const SAVE_FILTER_LABEL_UNSAVED = "Simpan filter";
+const SAVE_FILTER_LABEL_SAVED = "Filter tersimpan";
+const SAVE_FILTER_LABEL_FEEDBACK = "Tersimpan di SakuMagang";
+const SAVE_FILTER_ARIA_UNSAVED = "Simpan filter ini ke SakuMagang";
+const SAVE_FILTER_FEEDBACK_MS = 2000;
+
+/**
+ * Canonical SakuMagang Route mark (`src/public/icon/route.svg`) scaled to 14px
+ * inline from the raw SVG asset so `route.svg` stays the single source of truth
+ * and the injected button is unmistakably SakuMagang beside MagangHub's own
+ * "Reset Filter" action (issue #24, DESIGN.md, ADR-0004/ADR-0009).
+ */
+function prepareDecorativeRouteSvg(rawSvg: string): string {
+	return rawSvg
+		.replace(/<title>[\s\S]*?<\/title>\s*/i, "")
+		.replace(/<svg\b([^>]*)>/i, (_match, attrs: string) => {
+			const cleaned = attrs
+				.replace(/\s+(?:width|height|aria-hidden|focusable)="[^"]*"/gi, "")
+				.trim();
+			return `<svg ${cleaned} width="14" height="14" aria-hidden="true" focusable="false">`;
+		});
+}
+
+const SAKU_ROUTE_MARK_SVG = prepareDecorativeRouteSvg(routeMarkSvgRaw);
+
+interface SaveFilterController {
+	host: HTMLElement;
+	container: HTMLElement;
+	button: HTMLButtonElement;
+	labelSpan: HTMLSpanElement;
+	lastHref: string;
+	saving: boolean;
+	feedbackTimer: number | undefined;
+	feedbackCanonicalKey: string | undefined;
+	syncSeq: number;
+}
+
+let activeSaveFilter: SaveFilterController | null = null;
+
+function clearSaveFilterFeedback(ctrl: SaveFilterController): void {
+	if (ctrl.feedbackTimer !== undefined) {
+		window.clearTimeout(ctrl.feedbackTimer);
+		ctrl.feedbackTimer = undefined;
+	}
+	ctrl.feedbackCanonicalKey = undefined;
+}
+
+function removeSaveFilterHosts(): void {
+	if (activeSaveFilter) {
+		clearSaveFilterFeedback(activeSaveFilter);
+		activeSaveFilter.container.removeAttribute(SAVE_FILTER_INJECTED_ATTR);
+		activeSaveFilter.host.remove();
+		activeSaveFilter = null;
+	}
+	for (const host of document.querySelectorAll(`.${SAVE_FILTER_HOST_CLASS}`)) {
+		host.remove();
+	}
+	for (const marked of document.querySelectorAll(
+		`[${SAVE_FILTER_INJECTED_ATTR}]`,
+	)) {
+		marked.removeAttribute(SAVE_FILTER_INJECTED_ATTR);
+	}
+}
+
+/**
+ * Idempotently sync SakuMagang's "Simpan filter" control beside MagangHub's
+ * "Reset Filter" button on filtered Lowongan list pages (issue #24).
+ *
+ * Absent "Reset Filter" (unfiltered list or keyword-only search) simply removes
+ * any stale host and never affects `assessListMarkup` health.
+ */
+function syncSaveFilterButton(): void {
+	const href = location.href;
+	const normalized = normalizeLowonganFilterUrl(href);
+	const anchor = normalized ? findResetFilterAnchor(document.body) : null;
+	if (!normalized || !anchor) {
+		removeSaveFilterHosts();
+		return;
+	}
+
+	if (
+		activeSaveFilter?.host.isConnected &&
+		activeSaveFilter.container === anchor.container &&
+		anchor.container.contains(activeSaveFilter.host)
+	) {
+		for (const host of document.querySelectorAll(
+			`.${SAVE_FILTER_HOST_CLASS}`,
+		)) {
+			if (host !== activeSaveFilter.host) host.remove();
+		}
+		if (anchor.resetButton.nextElementSibling !== activeSaveFilter.host) {
+			anchor.resetButton.insertAdjacentElement(
+				"afterend",
+				activeSaveFilter.host,
+			);
+		}
+		if (activeSaveFilter.lastHref !== href) {
+			activeSaveFilter.lastHref = href;
+			clearSaveFilterFeedback(activeSaveFilter);
+			void refreshSaveFilterState(activeSaveFilter, href);
+		}
+		return;
+	}
+
+	removeSaveFilterHosts();
+	anchor.container.setAttribute(SAVE_FILTER_INJECTED_ATTR, "true");
+
+	const host = document.createElement("div");
+	host.className = SAVE_FILTER_HOST_CLASS;
+	host.setAttribute("data-saved", "false");
+	host.setAttribute("data-attribution", SAVE_FILTER_ATTRIBUTION);
+	host.setAttribute("data-label", SAVE_FILTER_LABEL_UNSAVED);
+	host.setAttribute("data-aria-label", SAVE_FILTER_ARIA_UNSAVED);
+	host.setAttribute("data-has-brand-icon", "true");
+
+	const shadow = host.attachShadow({ mode: "closed" });
+	const { button, labelSpan } = buildSaveFilterChrome(shadow);
+	anchor.resetButton.insertAdjacentElement("afterend", host);
+
+	const ctrl: SaveFilterController = {
+		host,
+		container: anchor.container,
+		button,
+		labelSpan,
+		lastHref: href,
+		saving: false,
+		feedbackTimer: undefined,
+		feedbackCanonicalKey: undefined,
+		syncSeq: 0,
+	};
+	activeSaveFilter = ctrl;
+
+	attachSaveFilterClick(ctrl);
+	void refreshSaveFilterState(ctrl, href);
+}
+
+function buildSaveFilterChrome(shadow: ShadowRoot): {
+	button: HTMLButtonElement;
+	labelSpan: HTMLSpanElement;
+} {
+	const style = document.createElement("style");
+	style.textContent = SAVE_FILTER_CSS;
+
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "mh-save-filter";
+	button.setAttribute("aria-label", SAVE_FILTER_ARIA_UNSAVED);
+	button.title = SAVE_FILTER_ARIA_UNSAVED;
+
+	const iconWrap = document.createElement("span");
+	iconWrap.className = "mh-save-filter-icon";
+	iconWrap.setAttribute("aria-hidden", "true");
+	iconWrap.innerHTML = SAKU_ROUTE_MARK_SVG;
+
+	const labelSpan = document.createElement("span");
+	labelSpan.className = "mh-save-filter-label";
+	labelSpan.textContent = SAVE_FILTER_LABEL_UNSAVED;
+
+	button.append(iconWrap, labelSpan);
+	shadow.append(style, button);
+	return { button, labelSpan };
+}
+
+function applySaveFilterState(
+	ctrl: SaveFilterController,
+	preset: SavedFilterPreset | undefined,
+	showFeedback: boolean,
+): void {
+	const saved = Boolean(preset);
+	ctrl.host.setAttribute("data-saved", String(saved));
+	ctrl.button.classList.toggle("is-saved", saved);
+	ctrl.button.classList.toggle("is-feedback", saved && showFeedback);
+
+	if (preset) {
+		const label = showFeedback
+			? SAVE_FILTER_LABEL_FEEDBACK
+			: SAVE_FILTER_LABEL_SAVED;
+		const ariaLabel = `Filter sudah tersimpan di SakuMagang (${preset.name})`;
+		ctrl.labelSpan.textContent = label;
+		ctrl.host.setAttribute("data-label", label);
+		ctrl.host.setAttribute("data-preset-name", preset.name);
+		ctrl.host.setAttribute("data-aria-label", ariaLabel);
+		ctrl.button.setAttribute("aria-label", ariaLabel);
+		ctrl.button.title = ariaLabel;
+	} else {
+		ctrl.labelSpan.textContent = SAVE_FILTER_LABEL_UNSAVED;
+		ctrl.host.setAttribute("data-label", SAVE_FILTER_LABEL_UNSAVED);
+		ctrl.host.removeAttribute("data-preset-name");
+		ctrl.host.setAttribute("data-aria-label", SAVE_FILTER_ARIA_UNSAVED);
+		ctrl.button.setAttribute("aria-label", SAVE_FILTER_ARIA_UNSAVED);
+		ctrl.button.title = SAVE_FILTER_ARIA_UNSAVED;
+	}
+}
+
+function showSaveFilterFeedback(
+	ctrl: SaveFilterController,
+	preset: SavedFilterPreset,
+	canonicalKey: string,
+): void {
+	clearSaveFilterFeedback(ctrl);
+	ctrl.feedbackCanonicalKey = canonicalKey;
+	applySaveFilterState(ctrl, preset, true);
+	ctrl.feedbackTimer = window.setTimeout(() => {
+		ctrl.feedbackTimer = undefined;
+		ctrl.feedbackCanonicalKey = undefined;
+		if (activeSaveFilter !== ctrl || !ctrl.host.isConnected) return;
+		void refreshSaveFilterState(ctrl, location.href);
+	}, SAVE_FILTER_FEEDBACK_MS);
+}
+
+async function refreshSaveFilterState(
+	ctrl: SaveFilterController,
+	href: string,
+): Promise<void> {
+	const seq = ++ctrl.syncSeq;
+	const normalized = normalizeLowonganFilterUrl(href);
+	if (!normalized) {
+		if (activeSaveFilter === ctrl) removeSaveFilterHosts();
+		return;
+	}
+	const preset = await findPresetByUrl(href);
+	if (
+		activeSaveFilter !== ctrl ||
+		!ctrl.host.isConnected ||
+		ctrl.syncSeq !== seq
+	) {
+		return;
+	}
+	const keepFeedback = Boolean(
+		preset &&
+			ctrl.feedbackTimer !== undefined &&
+			ctrl.feedbackCanonicalKey === normalized.canonicalKey,
+	);
+	if (!preset) {
+		clearSaveFilterFeedback(ctrl);
+	}
+	applySaveFilterState(ctrl, preset, keepFeedback);
+}
+
+function attachSaveFilterClick(ctrl: SaveFilterController): void {
+	ctrl.button.addEventListener("click", async (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		if (ctrl.saving) return;
+
+		const href = location.href;
+		const normalized = normalizeLowonganFilterUrl(href);
+		if (!normalized) {
+			removeSaveFilterHosts();
+			return;
+		}
+
+		ctrl.saving = true;
+		try {
+			const existing = await findPresetByUrl(href);
+			if (activeSaveFilter !== ctrl || !ctrl.host.isConnected) return;
+			if (existing) {
+				ctrl.syncSeq += 1;
+				showSaveFilterFeedback(ctrl, existing, normalized.canonicalKey);
+				return;
+			}
+
+			const result = await saveFilterPreset({ url: href });
+			if (activeSaveFilter !== ctrl || !ctrl.host.isConnected) return;
+			if (result.ok) {
+				ctrl.syncSeq += 1;
+				showSaveFilterFeedback(ctrl, result.preset, normalized.canonicalKey);
+			} else if (result.reason === "duplicate_url" && result.existing) {
+				ctrl.syncSeq += 1;
+				showSaveFilterFeedback(ctrl, result.existing, normalized.canonicalKey);
+			}
+		} finally {
+			ctrl.saving = false;
+		}
+	});
 }
 
 /**
@@ -990,8 +1300,7 @@ const DETAIL_CSS = `
 // cannot inflate the value past the card's type ramp. Keep in lockstep with
 // the `::slotted(select)` block below.
 const STAGE_SELECT_INLINE_STYLE = {
-	fontFamily:
-		'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+	fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
 	fontSize: "12px",
 	fontWeight: "400",
 	lineHeight: "1.35",
@@ -1089,5 +1398,97 @@ const STAGE_CARD_CSS = `
   ::slotted(select:focus) {
     outline: 2px solid rgb(100, 116, 139);
     outline-offset: 1px;
+  }
+`;
+
+/**
+ * On-page "Simpan filter" button (issue #24).
+ *
+ * Compact inline button matching the baseline and height of MagangHub's
+ * "Reset Filter" link in the active-filter chip row. Uses MagangHub-native
+ * neutral slate tokens matching `STAGE_CARD_CSS` (respecting the ADR-0008
+ * surface boundary: Field-Notebook Paper/Blue stay inside the popup) while the
+ * canonical 14px SakuMagang Route mark icon provides unmistakable attribution.
+ */
+const SAVE_FILTER_CSS = `
+  :host {
+    all: initial;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+  }
+  .mh-save-filter {
+    all: initial;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 3px 9px 3px 6px;
+    border-radius: 6px;
+    border: 1px solid rgb(203, 213, 225);
+    background: rgb(255, 255, 255);
+    color: rgb(51, 65, 85);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.25;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease,
+                color 140ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mh-save-filter-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+  .mh-save-filter-icon svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+  .mh-save-filter-label {
+    line-height: 1.25;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .mh-save-filter:hover {
+      border-color: rgb(148, 163, 184);
+      background: rgb(248, 250, 252);
+      color: rgb(15, 23, 41);
+    }
+    .mh-save-filter.is-saved:hover {
+      border-color: rgb(148, 163, 184);
+      background: rgb(241, 245, 249);
+      color: rgb(15, 23, 41);
+    }
+  }
+  .mh-save-filter:active {
+    transform: scale(0.98);
+  }
+  .mh-save-filter:focus-visible {
+    outline: 2px solid rgb(100, 116, 139);
+    outline-offset: 2px;
+  }
+  .mh-save-filter.is-saved {
+    border-color: rgb(148, 163, 184);
+    background: rgb(248, 250, 252);
+    color: rgb(15, 23, 41);
+  }
+  .mh-save-filter.is-feedback {
+    border-color: rgb(100, 116, 139);
+    background: rgb(241, 245, 249);
+    color: rgb(15, 23, 41);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mh-save-filter {
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .mh-save-filter:active {
+      transform: none;
+    }
   }
 `;

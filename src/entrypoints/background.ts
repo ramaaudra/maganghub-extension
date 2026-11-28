@@ -1,5 +1,11 @@
 import { refreshToolbarBadge } from "@/lib/badge";
 import {
+	executeFilterPresetMutation,
+	type FilterPresetMutationRequest,
+	type FilterPresetMutationResponse,
+	isFilterPresetMutationRequest,
+} from "@/lib/filter-presets";
+import {
 	type OffscreenRequest,
 	type OffscreenResponse,
 	type RefreshRequest,
@@ -186,10 +192,24 @@ export default defineBackground(() => {
 
 	browser.runtime.onMessage.addListener(
 		(
-			message: RefreshRequest,
-			_sender,
-			sendResponse: (r: RefreshResponse) => void,
+			message: RefreshRequest | FilterPresetMutationRequest,
+			sender,
+			sendResponse: (r: RefreshResponse | FilterPresetMutationResponse) => void,
 		) => {
+			if (isFilterPresetMutationRequest(message)) {
+				if (sender.id && sender.id !== browser.runtime.id) {
+					return false;
+				}
+				void (async () => {
+					try {
+						const result = await executeFilterPresetMutation(message);
+						sendResponse({ ok: true, result });
+					} catch (err) {
+						sendResponse({ ok: false, error: String(err) });
+					}
+				})();
+				return true; // async
+			}
 			if (message?.type === "refresh") {
 				void (async () => {
 					try {
@@ -212,7 +232,7 @@ export default defineBackground(() => {
 				})();
 				return true; // async
 			}
-			return false; // not a refresh message — let another listener handle it
+			return false; // not a refresh or preset-mutation message — let another listener handle it
 		},
 	);
 });

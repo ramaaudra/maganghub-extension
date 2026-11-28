@@ -1,14 +1,16 @@
 <script lang="ts">
 import type { IconSvgElement } from "@hugeicons/svelte";
 import { HugeiconsIcon } from "@hugeicons/svelte";
+import type { Snippet } from "svelte";
 
 interface Props {
 	icon: IconSvgElement;
 	title: string;
 	description: string;
+	children?: Snippet;
 }
 
-let { icon, title, description }: Props = $props();
+let { icon, title, description, children }: Props = $props();
 </script>
 
 <div class="mh-empty-state px-4 py-10 text-center" data-empty-state>
@@ -25,4 +27,9 @@ let { icon, title, description }: Props = $props();
 	<p class="mx-auto mt-1 max-w-[15rem] text-xs leading-relaxed text-muted-foreground">
 		{description}
 	</p>
+	{#if children}
+		<div class="mt-3">
+			{@render children()}
+		</div>
+	{/if}
 </div>
