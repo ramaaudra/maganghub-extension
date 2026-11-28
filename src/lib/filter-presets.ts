@@ -351,11 +351,156 @@ export async function findPresetByUrl(
 }
 
 /**
+ * Serialized mutation RPC protocol between extension contexts (content scripts,
+ * popup) and the single background service worker writer. Routing every write
+ * through one promise queue in `background.ts` prevents lost updates and keeps
+ * duplicate-URL / unique-name checks atomic across tabs and the popup.
+ */
+export type FilterPresetMutationRequest =
+	| {
+			type: "filterPresets:save";
+			input: { name?: string; url: string; now?: string };
+	  }
+	| {
+			type: "filterPresets:rename";
+			id: string;
+			name: string;
+			now?: string;
+	  }
+	| {
+			type: "filterPresets:updateUrl";
+			id: string;
+			rawUrl: string;
+			now?: string;
+	  }
+	| {
+			type: "filterPresets:delete";
+			id: string;
+	  };
+
+export type FilterPresetMutationResult =
+	| SaveFilterPresetResult
+	| RenameFilterPresetResult
+	| UpdateFilterPresetUrlResult
+	| boolean;
+
+export type FilterPresetMutationResponse =
+	| { ok: true; result: FilterPresetMutationResult }
+	| { ok: false; error: string };
+
+let mutationQueue: Promise<void> = Promise.resolve();
+
+function enqueuePresetMutation<T>(task: () => Promise<T>): Promise<T> {
+	const run = mutationQueue.then(task, task);
+	mutationQueue = run.then(
+		() => undefined,
+		() => undefined,
+	);
+	return run;
+}
+
+export function isFilterPresetMutationRequest(
+	value: unknown,
+): value is FilterPresetMutationRequest {
+	if (typeof value !== "object" || value === null || !("type" in value)) {
+		return false;
+	}
+	const type = (value as { type: unknown }).type;
+	return (
+		type === "filterPresets:save" ||
+		type === "filterPresets:rename" ||
+		type === "filterPresets:updateUrl" ||
+		type === "filterPresets:delete"
+	);
+}
+
+/**
+ * Execute a preset mutation locally inside this context's serialized queue.
+ * Called directly by `background.ts` as the sole cross-context writer, and used
+ * as the serialized fallback in unit tests where no background listener exists.
+ */
+export function executeFilterPresetMutation(
+	request: FilterPresetMutationRequest,
+): Promise<FilterPresetMutationResult> {
+	return enqueuePresetMutation(async () => {
+		switch (request.type) {
+			case "filterPresets:save":
+				return saveFilterPresetLocal(request.input);
+			case "filterPresets:rename":
+				return renameFilterPresetLocal(request.id, request.name, request.now);
+			case "filterPresets:updateUrl":
+				return updateFilterPresetUrlLocal(
+					request.id,
+					request.rawUrl,
+					request.now,
+				);
+			case "filterPresets:delete":
+				return deleteFilterPresetLocal(request.id);
+		}
+	});
+}
+
+function isServiceWorkerContext(): boolean {
+	const ctor = (globalThis as { ServiceWorkerGlobalScope?: unknown })
+		.ServiceWorkerGlobalScope;
+	return (
+		typeof ctor === "function" &&
+		globalThis instanceof (ctor as new (...args: unknown[]) => unknown)
+	);
+}
+
+function isMissingReceiverError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error);
+	return (
+		message.includes("Receiving end does not exist") ||
+		message.includes("Could not establish connection") ||
+		message.includes("No listeners")
+	);
+}
+
+async function dispatchPresetMutation<R extends FilterPresetMutationResult>(
+	request: FilterPresetMutationRequest,
+): Promise<R> {
+	if (
+		!isServiceWorkerContext() &&
+		typeof browser.runtime?.sendMessage === "function"
+	) {
+		try {
+			const response = (await browser.runtime.sendMessage(request)) as
+				| FilterPresetMutationResponse
+				| undefined;
+			if (response && typeof response === "object" && "ok" in response) {
+				if (response.ok) return response.result as R;
+				throw new Error(response.error);
+			}
+			// `undefined` means no runtime listener handled the message (e.g. unit
+			// tests running with fakeBrowser without background.ts registered).
+		} catch (error) {
+			if (!isMissingReceiverError(error)) {
+				throw error;
+			}
+		}
+	}
+	return (await executeFilterPresetMutation(request)) as R;
+}
+
+/**
  * Save a new filter preset to `browser.storage.local`.
  * Validates and canonicalizes `url`, rejects duplicate canonical URLs, validates
  * an explicit `name` (or auto-generates a unique default name when omitted).
  */
-export async function saveFilterPreset(input: {
+export function saveFilterPreset(input: {
+	name?: string;
+	url: string;
+	now?: string;
+}): Promise<SaveFilterPresetResult> {
+	return dispatchPresetMutation<SaveFilterPresetResult>({
+		type: "filterPresets:save",
+		input,
+	});
+}
+
+async function saveFilterPresetLocal(input: {
 	name?: string;
 	url: string;
 	now?: string;
@@ -413,7 +558,20 @@ export async function saveFilterPreset(input: {
 /**
  * Rename an existing saved filter preset and bump its `updatedAt`.
  */
-export async function renameFilterPreset(
+export function renameFilterPreset(
+	id: string,
+	name: string,
+	now?: string,
+): Promise<RenameFilterPresetResult> {
+	return dispatchPresetMutation<RenameFilterPresetResult>({
+		type: "filterPresets:rename",
+		id,
+		name,
+		now,
+	});
+}
+
+async function renameFilterPresetLocal(
 	id: string,
 	name: string,
 	now?: string,
@@ -452,7 +610,20 @@ export async function renameFilterPreset(
  * Update an existing saved filter preset's URL, summary, and `updatedAt`.
  * Rejects if the normalized URL duplicates a different preset.
  */
-export async function updateFilterPresetUrl(
+export function updateFilterPresetUrl(
+	id: string,
+	rawUrl: string,
+	now?: string,
+): Promise<UpdateFilterPresetUrlResult> {
+	return dispatchPresetMutation<UpdateFilterPresetUrlResult>({
+		type: "filterPresets:updateUrl",
+		id,
+		rawUrl,
+		now,
+	});
+}
+
+async function updateFilterPresetUrlLocal(
 	id: string,
 	rawUrl: string,
 	now?: string,
@@ -508,7 +679,14 @@ export async function updateFilterPresetUrl(
  * Permanently delete a saved filter preset by `id`.
  * Returns `true` if a preset was removed, `false` if not found.
  */
-export async function deleteFilterPreset(id: string): Promise<boolean> {
+export function deleteFilterPreset(id: string): Promise<boolean> {
+	return dispatchPresetMutation<boolean>({
+		type: "filterPresets:delete",
+		id,
+	});
+}
+
+async function deleteFilterPresetLocal(id: string): Promise<boolean> {
 	const existing = await listFilterPresets();
 	const remaining = existing.filter((preset) => preset.id !== id);
 	if (remaining.length === existing.length) return false;

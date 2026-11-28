@@ -227,6 +227,51 @@ test("syncs UI-to-UI: saving on-page appears in popup Filter tab and deleting in
 	await expect(host).toHaveAttribute("data-label", "Simpan filter");
 });
 
+test("serializes concurrent Simpan filter clicks across two MagangHub tabs without losing presets", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	const secondPage = await context.newPage();
+	try {
+		await serveFixture(page, { listFixture: "lowongan-list-filtered.html" });
+		await serveFixture(secondPage, {
+			listFixture: "lowongan-list-filtered.html",
+		});
+
+		await Promise.all([
+			page.goto(FILTERED_URL),
+			secondPage.goto(DIFFERENT_FILTERED_URL),
+		]);
+
+		const hostOne = page.locator(SAVE_HOST);
+		const hostTwo = secondPage.locator(SAVE_HOST);
+		await expect(hostOne).toHaveAttribute("data-saved", "false");
+		await expect(hostTwo).toHaveAttribute("data-saved", "false");
+
+		// Trigger both content-script saves concurrently so they race through
+		// the background service worker's serialized writer.
+		await Promise.all([hostOne.click(), hostTwo.click()]);
+
+		await expect(hostOne).toHaveAttribute("data-saved", "true");
+		await expect(hostTwo).toHaveAttribute("data-saved", "true");
+
+		const popup = await openPopup(context, extensionId);
+		const stored = await popup.evaluate(async (key) => {
+			const data = await chrome.storage.local.get(key);
+			return (data[key] as StoredPreset[] | undefined) ?? [];
+		}, FILTER_PRESETS_KEY);
+
+		expect(stored).toHaveLength(2);
+		expect(stored.map((preset) => preset.name).sort()).toEqual([
+			"Diploma",
+			"Sarjana · Kota Jakarta Selatan",
+		]);
+	} finally {
+		await secondPage.close();
+	}
+});
+
 test("injects nothing and keeps health ok when Reset Filter is absent (unfiltered or keyword-only)", async ({
 	page,
 	context,

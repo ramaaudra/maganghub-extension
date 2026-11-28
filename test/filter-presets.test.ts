@@ -1,11 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
-import type { SavedFilterPreset } from "@/lib/filter-presets";
+import type {
+	FilterPresetMutationResponse,
+	SavedFilterPreset,
+} from "@/lib/filter-presets";
 import {
 	deleteFilterPreset,
+	executeFilterPresetMutation,
 	FILTER_PRESET_NAME_MAX_LENGTH,
 	FILTER_PRESETS_KEY,
 	findPresetByUrl,
+	isFilterPresetMutationRequest,
 	isMagangHubUrl,
 	listFilterPresets,
 	MAGANGHUB_LOWONGAN_URL,
@@ -628,5 +633,148 @@ describe("filter presets local storage CRUD", () => {
 			createdAt: "2026-09-01T00:00:00Z",
 			updatedAt: "2026-09-02T00:00:00Z",
 		});
+	});
+
+	it("serializes concurrent saves, renames, updates, and deletes without lost updates", async () => {
+		const [first, second, third] = await Promise.all([
+			saveFilterPreset({
+				url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=alpha",
+				now: "2026-09-01T00:00:00Z",
+			}),
+			saveFilterPreset({
+				url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=beta",
+				now: "2026-09-02T00:00:00Z",
+			}),
+			saveFilterPreset({
+				url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=alpha&page=2",
+				now: "2026-09-03T00:00:00Z",
+			}),
+		]);
+
+		expect(first.ok).toBe(true);
+		expect(second.ok).toBe(true);
+		expect(third.ok).toBe(false);
+		if (!first.ok || !second.ok || third.ok) return;
+		expect(third.reason).toBe("duplicate_url");
+
+		const afterSaves = await listFilterPresets();
+		expect(afterSaves.map((p) => p.summary)).toEqual(['"beta"', '"alpha"']);
+
+		// Mix concurrent save, rename, update, and delete on overlapping presets.
+		const [renamed, savedGamma, deletedBeta] = await Promise.all([
+			renameFilterPreset(first.preset.id, "Alpha Baru", "2026-09-04T00:00:00Z"),
+			saveFilterPreset({
+				url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=gamma",
+				now: "2026-09-05T00:00:00Z",
+			}),
+			deleteFilterPreset(second.preset.id),
+		]);
+
+		expect(renamed.ok).toBe(true);
+		expect(savedGamma.ok).toBe(true);
+		expect(deletedBeta).toBe(true);
+
+		const finalPresets = await listFilterPresets();
+		expect(finalPresets.map((p) => p.name)).toEqual(['"gamma"', "Alpha Baru"]);
+	});
+
+	it("recovers the serialized queue after a storage failure", async () => {
+		const originalSet = browser.storage.local.set.bind(browser.storage.local);
+		const setSpy = vi
+			.spyOn(browser.storage.local, "set")
+			.mockRejectedValueOnce(new Error("quota exceeded"))
+			.mockImplementation((items) => originalSet(items));
+
+		const [failed, succeeded] = await Promise.allSettled([
+			saveFilterPreset({
+				url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=fail",
+			}),
+			saveFilterPreset({
+				url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=recover",
+			}),
+		]);
+		setSpy.mockRestore();
+
+		expect(failed.status).toBe("rejected");
+		expect(succeeded.status).toBe("fulfilled");
+		if (succeeded.status === "fulfilled") {
+			expect(succeeded.value.ok).toBe(true);
+		}
+		expect((await listFilterPresets()).map((p) => p.summary)).toEqual([
+			'"recover"',
+		]);
+	});
+
+	it("routes mutations through the background runtime listener and propagates background errors", async () => {
+		const handledTypes: string[] = [];
+		const listener = (message: unknown) => {
+			if (!isFilterPresetMutationRequest(message)) return undefined;
+			handledTypes.push(message.type);
+			return executeFilterPresetMutation(message).then(
+				(result): FilterPresetMutationResponse => ({ ok: true, result }),
+			);
+		};
+		fakeBrowser.runtime.onMessage.addListener(listener);
+
+		try {
+			const [savedA, savedB] = await Promise.all([
+				saveFilterPreset({
+					name: "Backend",
+					url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=backend",
+				}),
+				saveFilterPreset({
+					name: "Frontend",
+					url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=frontend",
+				}),
+			]);
+			expect(savedA.ok).toBe(true);
+			expect(savedB.ok).toBe(true);
+			if (!savedA.ok || !savedB.ok) return;
+
+			const renamed = await renameFilterPreset(savedA.preset.id, "Backend Go");
+			expect(renamed.ok).toBe(true);
+
+			const updated = await updateFilterPresetUrl(
+				savedB.preset.id,
+				"https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=svelte",
+			);
+			expect(updated.ok).toBe(true);
+
+			expect(await deleteFilterPreset(savedA.preset.id)).toBe(true);
+			expect(handledTypes).toEqual([
+				"filterPresets:save",
+				"filterPresets:save",
+				"filterPresets:rename",
+				"filterPresets:updateUrl",
+				"filterPresets:delete",
+			]);
+			expect((await listFilterPresets()).map((p) => p.summary)).toEqual([
+				'"svelte"',
+			]);
+		} finally {
+			fakeBrowser.runtime.onMessage.removeListener(listener);
+		}
+
+		// Explicit `{ ok: false, error }` from the background writer must reject
+		// instead of silently falling back to an unserialized local write.
+		const failingListener = (
+			message: unknown,
+		): FilterPresetMutationResponse | undefined => {
+			if (!isFilterPresetMutationRequest(message)) return undefined;
+			return { ok: false, error: "background write failed" };
+		};
+		fakeBrowser.runtime.onMessage.addListener(failingListener);
+		try {
+			await expect(
+				saveFilterPreset({
+					url: "https://maganghub.kemnaker.go.id/magang-nasional/lowongan?keyword=blocked",
+				}),
+			).rejects.toThrow("background write failed");
+			expect((await listFilterPresets()).map((p) => p.summary)).toEqual([
+				'"svelte"',
+			]);
+		} finally {
+			fakeBrowser.runtime.onMessage.removeListener(failingListener);
+		}
 	});
 });
