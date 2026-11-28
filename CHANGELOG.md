@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.3] (2026-11-28)
+
+### Popup
+
+- Menjaga tautan atribusi dan dukungan tetap berada di dalam popup saat ukuran teks diperbesar.
+
+### Packaging
+
+- Menaikkan versi extension ke `0.4.3`.
+
 ## [0.4.2] (2026-11-28)
 
 ### Popup
