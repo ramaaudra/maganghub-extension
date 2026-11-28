@@ -480,6 +480,40 @@ test("dirty Catatan draft persists when popup closes while textarea is still foc
 	).toHaveValue("draft saat popup ditutup");
 });
 
+test("closing a popup with a focused, unedited Catatan never overwrites a newer Catatan from another popup", async ({
+	page,
+	context,
+	extensionId,
+}) => {
+	await serveFixture(page);
+	await page.goto(LIST_URL);
+	await page.locator(".mh-lowongan-card .mh-favorite-host").first().click();
+
+	const popup1 = await openPopup(context, extensionId);
+	const card1 = await openCard(popup1, FIRST_UUID);
+	const textarea1 = card1.getByPlaceholder("Kenapa lowongan ini?");
+	await textarea1.focus();
+	await expect(textarea1).toBeFocused();
+
+	const popup2 = await openPopup(context, extensionId);
+	const card2 = await openCard(popup2, FIRST_UUID);
+	const textarea2 = card2.getByPlaceholder("Kenapa lowongan ini?");
+	await textarea2.fill("catatan baru dari popup kedua");
+	await textarea2.blur();
+	await expect(card2.locator('[data-catatan-status="saved"]')).toBeVisible();
+
+	// Closing popup1 after focusing without editing must preserve popup2's Catatan.
+	await popup1.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+	await popup1.close();
+	await popup2.close();
+
+	const reopened = await openPopup(context, extensionId);
+	const reopenedCard = await openCard(reopened, FIRST_UUID);
+	await expect(
+		reopenedCard.getByPlaceholder("Kenapa lowongan ini?"),
+	).toHaveValue("catatan baru dari popup kedua");
+});
+
 test("rapid star toggles serialize cleanly without losing updates (#35)", async ({
 	page,
 }) => {

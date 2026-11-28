@@ -68,11 +68,13 @@ let catatanDraft = $state("");
 let savedFlash = $state(false);
 let saveFlashTimer: ReturnType<typeof setTimeout> | undefined;
 let catatanSaveTimer: ReturnType<typeof setTimeout> | undefined;
-/** True while the textarea holds focus — the draft is then the user's, and no
- *  incoming record may overwrite it. See the reseed effect below. */
-let catatanFocused = $state(false);
+/** True only after user input in this textarea until that edit finishes saving.
+ *  Focusing without editing leaves this false so teardown never overwrites a
+ *  newer Catatan saved from another popup view. */
+let catatanEdited = $state(false);
 let catatanWritesInFlight = 0;
 let lastDispatchedCatatan: string | null = null;
+let lastSyncedCatatan: string | undefined;
 /** One-shot flash when live seats/status land after a refresh the user ran. */
 let signalFlash = $state(false);
 let signalFlashTimer: ReturnType<typeof setTimeout> | undefined;
@@ -81,20 +83,29 @@ let lastLiveKey: string | undefined;
 let wasRefreshing = false;
 
 $effect.pre(() => {
-	// Never reseed while the user is typing or while a save from this card is
-	// still in flight. Reading `favorite.catatan` unconditionally keeps this
-	// effect subscribed so cross-tab changes still land once idle.
+	// Reseed whenever a genuinely new persisted Catatan arrives, unless this card
+	// has an unsaved local user edit or an in-flight write. Comparing against
+	// `lastSyncedCatatan` prevents a local state flip (e.g. clearing `catatanEdited`
+	// right before `storage.onChanged` echoes back) from clobbering `catatanDraft`.
 	const incoming = favorite.catatan;
-	if (catatanFocused || catatanWritesInFlight > 0) return;
+	if (incoming === lastSyncedCatatan) return;
+	lastSyncedCatatan = incoming;
+	if (catatanEdited || catatanWritesInFlight > 0) return;
 	catatanDraft = incoming;
 	lastDispatchedCatatan = null;
 });
 
-const catatanDirty = $derived(catatanDraft !== favorite.catatan);
+const catatanDirty = $derived(
+	catatanEdited && catatanDraft !== favorite.catatan,
+);
 
-function scheduleCatatanSave(): void {
+function onCatatanInput(event: Event): void {
+	const nextValue = (event.currentTarget as HTMLTextAreaElement).value;
+	catatanDraft = nextValue;
+	catatanEdited =
+		nextValue !== favorite.catatan || lastDispatchedCatatan !== null;
 	clearTimeout(catatanSaveTimer);
-	if (catatanDraft === favorite.catatan && lastDispatchedCatatan === null) {
+	if (!catatanEdited) {
 		catatanSaveTimer = undefined;
 		return;
 	}
@@ -158,8 +169,12 @@ $effect(() => {
 async function saveCatatan(): Promise<void> {
 	clearTimeout(catatanSaveTimer);
 	catatanSaveTimer = undefined;
+	if (!catatanEdited) return;
 	const draft = catatanDraft;
-	if (draft === favorite.catatan && lastDispatchedCatatan === null) return;
+	if (draft === favorite.catatan && lastDispatchedCatatan === null) {
+		catatanEdited = false;
+		return;
+	}
 	if (draft === lastDispatchedCatatan) return;
 	const uuid = favorite.uuid;
 	lastDispatchedCatatan = draft;
@@ -167,6 +182,7 @@ async function saveCatatan(): Promise<void> {
 	try {
 		await setCatatan(uuid, draft);
 		if (catatanDraft === draft) {
+			catatanEdited = false;
 			savedFlash = true;
 			clearTimeout(saveFlashTimer);
 			saveFlashTimer = setTimeout(() => {
@@ -498,11 +514,9 @@ const dangerActionClass =
           class="min-h-10 w-full resize-none rounded-none border-b border-border bg-transparent px-0 py-1 text-xs leading-snug text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground focus-visible:border-b-ring"
           placeholder="Kenapa lowongan ini?"
           rows={2}
-          bind:value={catatanDraft}
-          oninput={scheduleCatatanSave}
-          onfocus={() => (catatanFocused = true)}
+          value={catatanDraft}
+          oninput={onCatatanInput}
           onblur={() => {
-            catatanFocused = false;
             void saveCatatan();
           }}
         ></textarea>
